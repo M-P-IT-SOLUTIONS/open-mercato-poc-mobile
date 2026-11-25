@@ -48,24 +48,31 @@ class SyncScheduler {
     _connectivitySub = _connectivity?.listen((online) {
       final wasOnline = _online;
       _online = online;
-      if (online && !wasOnline) requestSync();
+      // Network is back: the cause of earlier failures is gone, so retry
+      // queued operations now instead of waiting for their backoff.
+      if (online && !wasOnline) requestSync(ignoreBackoff: true);
     });
     requestSync();
   }
 
   /// Debounced automatic sync (e.g. after a local write or app resume).
-  void requestSync() {
+  void requestSync({bool ignoreBackoff = false}) {
     if (!_started) return;
+    _ignoreBackoffOnNext |= ignoreBackoff;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(debounce, _autoSync);
   }
+
+  bool _ignoreBackoffOnNext = false;
 
   /// Manual sync — runs even when connectivity reports offline.
   Future<SyncRunResult> syncNow() => _runAndPlan(ignoreBackoff: true);
 
   void _autoSync() {
     if (!_online) return;
-    unawaited(_runAndPlan(ignoreBackoff: false));
+    final ignoreBackoff = _ignoreBackoffOnNext;
+    _ignoreBackoffOnNext = false;
+    unawaited(_runAndPlan(ignoreBackoff: ignoreBackoff));
   }
 
   Future<SyncRunResult> _runAndPlan({required bool ignoreBackoff}) async {

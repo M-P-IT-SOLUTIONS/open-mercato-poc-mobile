@@ -154,6 +154,9 @@ void main() {
     ))!;
     expect(conflict.opType, OpType.delete);
     expect(conflict.localPayload, isEmpty);
+    // The local tombstone stays visible so the user can resolve it.
+    final visible = await a.notes.watchAll().first;
+    expect(visible.singleWhere((n) => n.id == seededNoteId).isDeleted, isTrue);
 
     await a.engine.resolveTakeServer(conflict.id);
     final row = await a.row(seededNoteId);

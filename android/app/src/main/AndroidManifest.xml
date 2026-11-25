@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Sync with Open Mercato. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="open_mercato_poc_mobile"
+        android:label="OM Mobile PoC"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

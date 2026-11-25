@@ -161,6 +161,20 @@ class OutboxStore {
             ..orderBy([(o) => OrderingTerm.asc(o.seq)]))
           .get();
 
+  Stream<List<OutboxOperation>> watchUnsettledFor(
+    String entityType,
+    String entityId,
+  ) =>
+      (_db.select(_t)
+            ..where(
+              (o) =>
+                  o.entityType.equals(entityType) &
+                  o.entityId.equals(entityId) &
+                  o.status.isInValues(unsettledOutboxStatuses),
+            )
+            ..orderBy([(o) => OrderingTerm.asc(o.seq)]))
+          .watch();
+
   Future<bool> hasUnsettled(String entityType, String entityId) async =>
       await lastUnsettled(entityType, entityId) != null;
 

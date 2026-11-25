@@ -1,0 +1,139 @@
+import 'package:drift_flutter/drift_flutter.dart';
+import 'package:om_offline_sync/om_offline_sync.dart';
+
+import 'app_config.dart';
+import 'connectivity_monitor.dart';
+import 'credentials_store.dart';
+import 'fake_backend.dart';
+
+/// Composition root: wires the database, API, engine and scheduler.
+class AppServices {
+  AppServices._({
+    required this.config,
+    required this.db,
+    required this.api,
+    required this.engine,
+    required this.scheduler,
+    required this.notes,
+    required this.customers,
+    required this.connectivity,
+    required this.credentials,
+    this.fakeApi,
+    this.fakePersistence,
+  });
+
+  /// Production wiring (device).
+  static Future<AppServices> create(AppConfig config) async {
+    final connectivity = PlatformConnectivityMonitor();
+    await connectivity.start();
+    final credentials = SecureCredentialsStore(initialToken: config.omApiToken);
+
+    FakeSyncApi? fakeApi;
+    FakeBackendPersistence? persistence;
+    final SyncApi baseApi;
+    if (config.isFake) {
+      persistence = await FakeBackendPersistence.open();
+      fakeApi = FakeSyncApi(
+        persistence.server,
+        latency: const Duration(milliseconds: 400),
+        // Airplane mode on the device also "cuts" the in-app fake server.
+        isReachable: () => connectivity.isOnline,
+      );
+      baseApi = fakeApi;
+    } else {
+      baseApi = HttpSyncApi.create(
+        baseUrl: config.omBaseUrl,
+        tokenProvider: credentials.readToken,
+        pushPath: config.pushPath,
+        pullPath: config.pullPath,
+      );
+    }
+
+    return build(
+      config: config,
+      db: OfflineDatabase(driftDatabase(name: 'om_offline_sync')),
+      baseApi: baseApi,
+      connectivity: connectivity,
+      credentials: credentials,
+      fakeApi: fakeApi,
+      fakePersistence: persistence,
+    );
+  }
+
+  /// Wiring with injected parts (widget tests, alternative platforms).
+  static AppServices build({
+    required AppConfig config,
+    required OfflineDatabase db,
+    required SyncApi baseApi,
+    required ConnectivityMonitor connectivity,
+    required CredentialsStore credentials,
+    FakeSyncApi? fakeApi,
+    FakeBackendPersistence? fakePersistence,
+    Duration periodicSync = const Duration(seconds: 60),
+  }) {
+    final api = ReplayableSyncApi(baseApi);
+    final engine = SyncEngine(
+      database: db,
+      api: api,
+      handlers: [CustomersHandler(db), CustomerNotesHandler(db)],
+    );
+    final scheduler = SyncScheduler(
+      engine: engine,
+      connectivity: connectivity.changes,
+      initiallyOnline: connectivity.isOnline,
+      periodicInterval: periodicSync,
+    );
+    final notes = CustomerNotesRepository(
+      db,
+      onLocalChange: scheduler.requestSync,
+    );
+    return AppServices._(
+      config: config,
+      db: db,
+      api: api,
+      engine: engine,
+      scheduler: scheduler,
+      notes: notes,
+      customers: CustomersRepository(db),
+      connectivity: connectivity,
+      credentials: credentials,
+      fakeApi: fakeApi,
+      fakePersistence: fakePersistence,
+    );
+  }
+
+  final AppConfig config;
+  final OfflineDatabase db;
+  final ReplayableSyncApi api;
+  final SyncEngine engine;
+  final SyncScheduler scheduler;
+  final CustomerNotesRepository notes;
+  final CustomersRepository customers;
+  final ConnectivityMonitor connectivity;
+  final CredentialsStore credentials;
+
+  /// Only in fake mode.
+  final FakeSyncApi? fakeApi;
+  final FakeBackendPersistence? fakePersistence;
+
+  FakeOpenMercatoServer? get fakeServer => fakeApi?.server;
+
+  void start() => scheduler.start();
+
+  /// Demo reset: clears the local database and (in fake mode) the server.
+  Future<void> resetDemo() async {
+    await db.transaction(() async {
+      for (final table in db.allTables) {
+        await db.delete(table).go();
+      }
+    });
+    await fakePersistence?.reset();
+  }
+
+  Future<void> dispose() async {
+    await scheduler.dispose();
+    await engine.dispose();
+    await connectivity.dispose();
+    await db.close();
+  }
+}

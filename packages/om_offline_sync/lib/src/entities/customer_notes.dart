@@ -30,6 +30,7 @@ class CustomerNote {
     required this.serverVersion,
     required this.localUpdatedAt,
     required this.serverUpdatedAt,
+    this.isDeleted = false,
   });
 
   factory CustomerNote.fromRows(CustomerNoteRow note, CustomerRow? customer) =>
@@ -43,7 +44,11 @@ class CustomerNote {
         serverVersion: note.serverVersion,
         localUpdatedAt: note.localUpdatedAt,
         serverUpdatedAt: note.serverUpdatedAt,
+        isDeleted: note.isDeleted,
       );
+
+  /// Deleted locally, delete not confirmed (visible only while in conflict).
+  final bool isDeleted;
 
   final String id;
   final String customerId;
@@ -151,9 +156,19 @@ class CustomerNotesRepository {
   $CustomerNotesTable get _t => _db.customerNotes;
 
   Stream<List<CustomerNote>> watchAll({String? customerId}) {
-    final query = _db.select(_t).join([
-      leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_t.customerId)),
-    ])..where(_t.isDeleted.equals(false));
+    final query =
+        _db.select(_t).join([
+            leftOuterJoin(
+              _db.customers,
+              _db.customers.id.equalsExp(_t.customerId),
+            ),
+          ])
+          // Local tombstones stay visible while in conflict, so that the user
+          // can resolve "deleted here, changed on the server".
+          ..where(
+            _t.isDeleted.equals(false) |
+                _t.syncStatus.equalsValue(EntitySyncStatus.conflict),
+          );
     if (customerId != null) query.where(_t.customerId.equals(customerId));
     query.orderBy([OrderingTerm.desc(_t.localUpdatedAt)]);
     return query.watch().map(
