@@ -330,3 +330,19 @@ Dygoń na `main` zmienił `customers.note` → `customers.comment` (z migracją 
 Przy okazji moduł dostał adapter `customers.customer` (tylko odczyt: `displayName`, `kind`, usunięcia z `deleted_at`). Aplikacja Dygonia pobiera klientów, więc bez niego jej cykl synchronizacji z prawdziwym OM dostawałby `400 UNKNOWN_ENTITY_TYPE`.
 
 Testy po zmianach: skrypt `push` (bez zmian w wynikach), skrypt `pull` (+ `authorUserId` w komentarzu, `customers.customer`: pull działa, push → `READ_ONLY_ENTITY`), `dart test` w `om_offline_sync` (44/44), `flutter test` (1/1), `flutter analyze` (bez uwag).
+
+## 15. Test end-to-end: aplikacja na Androidzie + OM z modułem (26.11.2026)
+
+Emulator Androida (API 36), aplikacja z `--dart-define=SYNC_BACKEND=om`, `OM_BASE_URL=http://10.0.2.2:3000` i tokenem konta demo; lokalne OM z modułem `mobile_sync`.
+
+| Krok (specyfikacja §7) | Wynik |
+|---|---|
+| pobranie danych | komentarze i klienci z OM w aplikacji |
+| offline (tryb samolotowy): edycja + nowy komentarz | zapis lokalny, kolejka 2, lista klientów dostępna offline |
+| restart aplikacji | zmiany i kolejka zachowane |
+| online + synchronizacja | oba komentarze w OM, każdy jeden raz |
+| konflikt (telefon offline, zmiana tego samego komentarza przez zwykłe API OM) | aplikacja pokazuje obie wersje; „Zachowaj moją” zapisuje wersję telefonu w OM |
+| usunięcie w panelu OM | komentarz znika z telefonu po synchronizacji (tombstone z subscribera) |
+
+Drobne uwagi do UI klienta: długa wersja ISO nie mieści się w nagłówku ekranu edycji (overflow), a nagłówek ekranu konfliktu pokazuje wersję bazową zamiast aktualnej z serwera. Aplikacja używa stałego tokenu (`OM_API_TOKEN`), bez logowania i odświeżania z §5 kontraktu.
+
