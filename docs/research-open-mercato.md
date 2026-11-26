@@ -245,3 +245,38 @@ Szczegóły podziału i szkic interfejsu adaptera: [`sync-contract.md`](sync-con
 3. **Idempotencja** zostaje jak w §4. Test 4 pokazuje, że bez niej retry tworzy duplikaty.
 
 Czego nie sprawdzałem: logowania z emulatora Androida (`10.0.2.2`), zachowania przy MFA, atomowości rejestru `opId` (wymaga kodu modułu).
+
+## 12. Moduł `mobile_sync`: pierwsza wersja push (26.11.2026)
+
+**Gdzie:** lokalna aplikacja OM, `src/modules/mobile_sync/` (moduł `@app`, wpis w `src/modules.ts`). Kod nie jest jeszcze w żadnym repo.
+
+| Plik | Co robi |
+|---|---|
+| `migrations/Migration20261126180000_mobile_sync.ts` | tabele `mobile_sync_operations` (rejestr `opId`, unikalność `tenant + user + opId`, hash żądania, zapisany wynik) i `mobile_sync_id_map` (`clientId ↔ serverId`) |
+| `lib/types.ts` | interfejs `MobileSyncAdapter` (`load`, `create`, `update`, `delete`), format rekordu na drucie, normalizacja wersji do ISO |
+| `lib/adapters/customerComment.ts` | adapter `customers.comment`: zapis przez komendy `customers.comments.*`, odczyt SQL z zakresem tenant + organizacja |
+| `lib/registry.ts` | rejestr adapterów |
+| `lib/push.ts` | rdzeń: blokada `pg_advisory_xact_lock` na `opId` i na rekordzie → idempotencja → mapowanie ID → kontrola wersji → komenda OM → zapis wyniku |
+| `api/push/route.ts` | `POST /api/mobile_sync/push`, tenant i organizacja z tokenu, wymagane uprawnienie `customers.activities.manage` |
+
+**Test na żywo** (skrypt Node, 2 przebiegi, oba z tym samym wynikiem):
+
+| # | Scenariusz | Wynik |
+|---|---|---|
+| 1 | `create` z UUID nadanym przez telefon | `applied`; rekord wraca z ID telefonu, w OM ma inne ID, mapowanie zapisane |
+| 2 | ten sam `create` drugi raz (zgubiona odpowiedź) | `applied`, `replayed: true`; **na serwerze 1 rekord** |
+| 3 | ten sam `opId`, inna treść | `rejected`, `IDEMPOTENCY_KEY_MISMATCH` |
+| 4 | `update` z aktualną wersją | `applied`, nowa wersja w ISO |
+| 5 | `update` z nieaktualną wersją | `conflict`, `VERSION_CONFLICT`, `serverRecord` z aktualną treścią |
+| 6 | **dwa równoczesne `update` z tą samą wersją, 5 rund × 2 przebiegi** | **zawsze jeden `applied`, jeden `conflict`** (bez modułu: oba `200`, §11) |
+| 7 | `create` z pustą treścią | `rejected`, `VALIDATION_ERROR`, `details.field = "body"` |
+| 8 | nieznany `entityType` | `rejected`, `UNKNOWN_ENTITY_TYPE` |
+| 9–10 | `delete`, potem `delete` jeszcze raz | oba `applied` (usuwanie idempotentne) |
+
+**Ograniczenia tej wersji:**
+
+- Nie ma `pull` ani tabeli usunięć (§11). Następny krok.
+- Zapis w OM i zapis wyniku w rejestrze to dwie transakcje (komendy komentarzy otwierają własny `em.fork()`). Gdy serwer padnie pomiędzy nimi, komentarz w OM już jest, a rejestr i mapowanie ID się wycofają, więc ponowienie `create` zrobi duplikat. Do rozwiązania przez `transactionalEm` w komendach OM albo rezerwację `opId` przed zapisem.
+- Brak adaptera `customers.customer` (tylko odczyt) i uprawnień per adapter (na razie jedno uprawnienie na całą trasę).
+- Odczyt w adapterze nie odszyfrowuje pól. W tej lokalnej instancji szyfrowanie jest wyłączone (`TENANT_DATA_ENCRYPTION=no`), bo KMS nie działał od pierwszego startu i dane i tak były zapisywane jawnie.
+- `authorName` wychodzi `null`, bo konto demo nie ma ustawionego `name`.
