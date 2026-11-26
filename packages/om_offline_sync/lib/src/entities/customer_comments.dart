@@ -8,24 +8,30 @@ import '../model/enums.dart';
 import '../outbox/outbox_store.dart';
 import '../sync/entity_handler.dart';
 
-/// Wire name of the demo entity (to be confirmed in the contract with OM).
-const customerNoteEntityType = 'customers.note';
+/// Wire name of the demo entity — `CustomerComment` in the OM customers module.
+const customerCommentEntityType = 'customers.comment';
 
-/// Wire field names of a customer note.
-abstract final class CustomerNoteFields {
+/// Wire field names of a customer comment.
+abstract final class CustomerCommentFields {
   static const customerId = 'customerId';
   static const body = 'body';
-  static const authorName = 'authorName';
+
+  /// OM `author_user_id`. Assigned by the server from the authenticated user;
+  /// the client never sends it.
+  static const authorUserId = 'authorUserId';
+
+  /// Fields the client is allowed to write.
+  static const writable = {customerId, body};
 }
 
-/// Customer note as seen by the UI.
-class CustomerNote {
-  const CustomerNote({
+/// Customer comment as seen by the UI.
+class CustomerComment {
+  const CustomerComment({
     required this.id,
     required this.customerId,
     required this.customerName,
     required this.body,
-    required this.authorName,
+    required this.authorUserId,
     required this.syncStatus,
     required this.serverVersion,
     required this.localUpdatedAt,
@@ -33,19 +39,21 @@ class CustomerNote {
     this.isDeleted = false,
   });
 
-  factory CustomerNote.fromRows(CustomerNoteRow note, CustomerRow? customer) =>
-      CustomerNote(
-        id: note.id,
-        customerId: note.customerId,
-        customerName: customer?.displayName,
-        body: note.body,
-        authorName: note.authorName,
-        syncStatus: note.syncStatus,
-        serverVersion: note.serverVersion,
-        localUpdatedAt: note.localUpdatedAt,
-        serverUpdatedAt: note.serverUpdatedAt,
-        isDeleted: note.isDeleted,
-      );
+  factory CustomerComment.fromRows(
+    CustomerCommentRow comment,
+    CustomerRow? customer,
+  ) => CustomerComment(
+    id: comment.id,
+    customerId: comment.customerId,
+    customerName: customer?.displayName,
+    body: comment.body,
+    authorUserId: comment.authorUserId,
+    syncStatus: comment.syncStatus,
+    serverVersion: comment.serverVersion,
+    localUpdatedAt: comment.localUpdatedAt,
+    serverUpdatedAt: comment.serverUpdatedAt,
+    isDeleted: comment.isDeleted,
+  );
 
   /// Deleted locally, delete not confirmed (visible only while in conflict).
   final bool isDeleted;
@@ -54,7 +62,7 @@ class CustomerNote {
   final String customerId;
   final String? customerName;
   final String body;
-  final String? authorName;
+  final String? authorUserId;
   final EntitySyncStatus syncStatus;
   final String? serverVersion;
   final DateTime localUpdatedAt;
@@ -63,16 +71,16 @@ class CustomerNote {
   bool get existsOnServer => serverVersion != null;
 }
 
-/// Sync handler for `customers.note`.
-class CustomerNotesHandler implements SyncEntityHandler {
-  CustomerNotesHandler(this._db, {Clock? clock})
+/// Sync handler for `customers.comment`.
+class CustomerCommentsHandler implements SyncEntityHandler {
+  CustomerCommentsHandler(this._db, {Clock? clock})
     : _clock = clock ?? const Clock();
 
   final OfflineDatabase _db;
   final Clock _clock;
 
   @override
-  String get entityType => customerNoteEntityType;
+  String get entityType => customerCommentEntityType;
 
   @override
   bool get pushable => true;
@@ -85,13 +93,15 @@ class CustomerNotesHandler implements SyncEntityHandler {
     }
     final f = record.fields;
     await _db
-        .into(_db.customerNotes)
+        .into(_db.customerComments)
         .insertOnConflictUpdate(
-          CustomerNotesCompanion.insert(
+          CustomerCommentsCompanion.insert(
             id: record.id,
-            customerId: f[CustomerNoteFields.customerId] as String,
-            body: (f[CustomerNoteFields.body] as String?) ?? '',
-            authorName: Value(f[CustomerNoteFields.authorName] as String?),
+            customerId: f[CustomerCommentFields.customerId] as String,
+            body: (f[CustomerCommentFields.body] as String?) ?? '',
+            authorUserId: Value(
+              f[CustomerCommentFields.authorUserId] as String?,
+            ),
             serverVersion: Value(record.version),
             syncStatus: EntitySyncStatus.synced,
             isDeleted: const Value(false),
@@ -106,8 +116,8 @@ class CustomerNotesHandler implements SyncEntityHandler {
     String id, {
     Value<String?> serverVersion = const Value.absent(),
     EntitySyncStatus? status,
-  }) => (_db.update(_db.customerNotes)..where((n) => n.id.equals(id))).write(
-    CustomerNotesCompanion(
+  }) => (_db.update(_db.customerComments)..where((n) => n.id.equals(id))).write(
+    CustomerCommentsCompanion(
       serverVersion: serverVersion,
       syncStatus: status == null ? const Value.absent() : Value(status),
     ),
@@ -115,28 +125,28 @@ class CustomerNotesHandler implements SyncEntityHandler {
 
   @override
   Future<void> removeLocal(String id) =>
-      (_db.delete(_db.customerNotes)..where((n) => n.id.equals(id))).go();
+      (_db.delete(_db.customerComments)..where((n) => n.id.equals(id))).go();
 
   @override
   Future<Map<String, dynamic>?> localSnapshot(String id) async {
     final row = await (_db.select(
-      _db.customerNotes,
+      _db.customerComments,
     )..where((n) => n.id.equals(id))).getSingleOrNull();
     if (row == null || row.isDeleted) return null;
     return toFields(row);
   }
 
-  static Map<String, dynamic> toFields(CustomerNoteRow row) => {
-    CustomerNoteFields.customerId: row.customerId,
-    CustomerNoteFields.body: row.body,
-    CustomerNoteFields.authorName: row.authorName,
+  /// Client-writable fields only (author is server-assigned).
+  static Map<String, dynamic> toFields(CustomerCommentRow row) => {
+    CustomerCommentFields.customerId: row.customerId,
+    CustomerCommentFields.body: row.body,
   };
 }
 
-/// Local-first CRUD for customer notes. Every write stores the row and the
+/// Local-first CRUD for customer comments. Every write stores the row and the
 /// outbox operation in ONE transaction.
-class CustomerNotesRepository {
-  CustomerNotesRepository(
+class CustomerCommentsRepository {
+  CustomerCommentsRepository(
     this._db, {
     Clock? clock,
     Uuid? uuid,
@@ -153,9 +163,9 @@ class CustomerNotesRepository {
   /// Called after every committed local change (e.g. to request a sync).
   void Function()? onLocalChange;
 
-  $CustomerNotesTable get _t => _db.customerNotes;
+  $CustomerCommentsTable get _t => _db.customerComments;
 
-  Stream<List<CustomerNote>> watchAll({String? customerId}) {
+  Stream<List<CustomerComment>> watchAll({String? customerId}) {
     final query =
         _db.select(_t).join([
             leftOuterJoin(
@@ -174,7 +184,7 @@ class CustomerNotesRepository {
     return query.watch().map(
       (rows) => [
         for (final r in rows)
-          CustomerNote.fromRows(
+          CustomerComment.fromRows(
             r.readTable(_t),
             r.readTableOrNull(_db.customers),
           ),
@@ -182,49 +192,47 @@ class CustomerNotesRepository {
     );
   }
 
-  Stream<CustomerNote?> watchById(String id) {
+  Stream<CustomerComment?> watchById(String id) {
     final query = _db.select(_t).join([
       leftOuterJoin(_db.customers, _db.customers.id.equalsExp(_t.customerId)),
     ])..where(_t.id.equals(id));
     return query.watchSingleOrNull().map(
       (r) => r == null
           ? null
-          : CustomerNote.fromRows(
+          : CustomerComment.fromRows(
               r.readTable(_t),
               r.readTableOrNull(_db.customers),
             ),
     );
   }
 
-  Future<CustomerNoteRow?> getRow(String id) =>
+  Future<CustomerCommentRow?> getRow(String id) =>
       (_db.select(_t)..where((n) => n.id.equals(id))).getSingleOrNull();
 
-  /// Creates a note offline-first. Returns its client-generated UUID.
+  /// Creates a comment offline-first. Returns its client-generated UUID.
+  /// `authorUserId` stays `null` until the server confirms the comment.
   Future<String> create({
     required String customerId,
     required String body,
-    String? authorName,
   }) async {
     final id = _uuid.v4();
     await _db.transaction(() async {
       final now = _clock.now();
-      final row = CustomerNotesCompanion.insert(
+      final row = CustomerCommentsCompanion.insert(
         id: id,
         customerId: customerId,
         body: body,
-        authorName: Value(authorName),
         syncStatus: EntitySyncStatus.pending,
         localUpdatedAt: now,
       );
       await _db.into(_t).insert(row);
       await _outbox.enqueue(
         opType: OpType.create,
-        entityType: customerNoteEntityType,
+        entityType: customerCommentEntityType,
         entityId: id,
         payload: {
-          CustomerNoteFields.customerId: customerId,
-          CustomerNoteFields.body: body,
-          CustomerNoteFields.authorName: authorName,
+          CustomerCommentFields.customerId: customerId,
+          CustomerCommentFields.body: body,
         },
         baseVersion: null,
       );
@@ -233,23 +241,23 @@ class CustomerNotesRepository {
     return id;
   }
 
-  /// Updates the note body. Only changed fields go to the outbox (patch).
+  /// Updates the comment body. Only changed fields go to the outbox (patch).
   Future<void> updateBody(String id, String body) async {
     await _db.transaction(() async {
       final row = await getRow(id);
       if (row == null || row.isDeleted) {
-        throw StateError('Note $id does not exist');
+        throw StateError('Comment $id does not exist');
       }
       if (row.body == body) return;
       await _outbox.enqueue(
         opType: OpType.update,
-        entityType: customerNoteEntityType,
+        entityType: customerCommentEntityType,
         entityId: id,
-        payload: {CustomerNoteFields.body: body},
+        payload: {CustomerCommentFields.body: body},
         baseVersion: row.serverVersion,
       );
       await (_db.update(_t)..where((n) => n.id.equals(id))).write(
-        CustomerNotesCompanion(
+        CustomerCommentsCompanion(
           body: Value(body),
           syncStatus: Value(await _statusAfterWrite(id)),
           localUpdatedAt: Value(_clock.now()),
@@ -265,7 +273,7 @@ class CustomerNotesRepository {
       if (row == null || row.isDeleted) return;
       final outcome = await _outbox.enqueue(
         opType: OpType.delete,
-        entityType: customerNoteEntityType,
+        entityType: customerCommentEntityType,
         entityId: id,
         payload: const {},
         baseVersion: row.serverVersion,
@@ -276,7 +284,7 @@ class CustomerNotesRepository {
         return;
       }
       await (_db.update(_t)..where((n) => n.id.equals(id))).write(
-        CustomerNotesCompanion(
+        CustomerCommentsCompanion(
           isDeleted: const Value(true),
           syncStatus: Value(await _statusAfterWrite(id)),
           localUpdatedAt: Value(_clock.now()),
@@ -287,7 +295,7 @@ class CustomerNotesRepository {
   }
 
   Future<EntitySyncStatus> _statusAfterWrite(String id) async =>
-      await _outbox.hasConflict(customerNoteEntityType, id)
+      await _outbox.hasConflict(customerCommentEntityType, id)
       ? EntitySyncStatus.conflict
       : EntitySyncStatus.pending;
 }

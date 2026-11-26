@@ -28,7 +28,7 @@ void main() {
       final op = PushOperation(
         opId: 'op-1',
         opType: OpType.update,
-        entityType: customerNoteEntityType,
+        entityType: customerCommentEntityType,
         entityId: 'n-1',
         baseVersion: '3',
         payload: const {'body': 'x'},

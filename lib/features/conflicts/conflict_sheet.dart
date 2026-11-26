@@ -8,14 +8,17 @@ import '../../ui/formatting.dart';
 Future<void> showConflictSheet(
   BuildContext context,
   SyncConflict conflict,
-  CustomerNote localNote,
+  CustomerComment localComment,
 ) => showModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
   builder: (_) => Provider.value(
     value: context.read<AppServices>(),
-    child: ConflictResolutionSheet(conflict: conflict, localNote: localNote),
+    child: ConflictResolutionSheet(
+      conflict: conflict,
+      localComment: localComment,
+    ),
   ),
 );
 
@@ -25,13 +28,13 @@ class ConflictResolutionSheet extends StatelessWidget {
   const ConflictResolutionSheet({
     super.key,
     required this.conflict,
-    required this.localNote,
+    required this.localComment,
   });
 
   final SyncConflict conflict;
 
   /// Current local state (may include edits made after the conflict).
-  final CustomerNote localNote;
+  final CustomerComment localComment;
 
   @override
   Widget build(BuildContext context) {
@@ -40,9 +43,9 @@ class ConflictResolutionSheet extends StatelessWidget {
         ? null
         : RemoteRecord.fromJson(conflict.serverRecord!);
     final serverDeleted = server == null || server.isDeleted;
-    final localDeleted = localNote.isDeleted;
-    final localBody = localNote.body;
-    final serverBody = server?.fields[CustomerNoteFields.body] as String?;
+    final localDeleted = localComment.isDeleted;
+    final localBody = localComment.body;
+    final serverBody = server?.fields[CustomerCommentFields.body] as String?;
 
     Future<void> resolve(Future<void> Function(int) action, String msg) async {
       await action(conflict.id);
@@ -74,7 +77,7 @@ class ConflictResolutionSheet extends StatelessWidget {
               title: 'Twoja wersja (na urządzeniu)',
               body: localDeleted ? null : localBody,
               deletedLabel: 'Usunięta na tym urządzeniu',
-              meta: 'zmieniona ${formatDateTime(localNote.localUpdatedAt)}',
+              meta: 'zmieniona ${formatDateTime(localComment.localUpdatedAt)}',
               highlight: localBody != serverBody,
             ),
             const SizedBox(height: 12),

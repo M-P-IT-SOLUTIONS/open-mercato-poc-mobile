@@ -9,7 +9,7 @@ import '../model/enums.dart';
 /// when pushable), implement this interface and register the handler in the
 /// `SyncEngine`. Handlers are called inside engine transactions.
 abstract class SyncEntityHandler {
-  /// Wire name, e.g. `customers.note`.
+  /// Wire name, e.g. `customers.comment`.
   String get entityType;
 
   /// `false` for read-only (pull-only) entities.

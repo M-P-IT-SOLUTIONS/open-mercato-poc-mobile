@@ -49,13 +49,13 @@ void main() {
     fail('Condition not met in time');
   }
 
-  testWidgets('pulls notes, edits offline and syncs back', (tester) async {
+  testWidgets('pulls comments, edits offline and syncs back', (tester) async {
     const seededBody = 'Prosi o kontakt telefoniczny po 15:00.';
     await tester.pumpWidget(OmMobileApp(services: services));
 
     // Initial automatic sync (scheduler debounce) pulls the server data.
     await pumpUntil(tester, () => find.text(seededBody).evaluate().isNotEmpty);
-    expect(find.text('Notatki klientów'), findsOneWidget);
+    expect(find.text('Komentarze klientów'), findsOneWidget);
 
     // Offline edit through the UI.
     connectivity.online = false;
@@ -81,7 +81,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(
       fakeApi.server
-          .list(customerNoteEntityType)
+          .list(customerCommentEntityType)
           .any((r) => r.fields['body'] == 'Zmienione offline'),
       isFalse,
     );
@@ -89,12 +89,12 @@ void main() {
     // Back online -> reconnect triggers the sync automatically.
     connectivity.online = true;
     bool synced() => fakeApi.server
-        .list(customerNoteEntityType)
+        .list(customerCommentEntityType)
         .any((r) => r.fields['body'] == 'Zmienione offline');
     await pumpUntil(tester, synced);
     await services.engine.syncNow(); // joins/finishes the running cycle
 
-    final row = (await services.notes.watchAll().first).firstWhere(
+    final row = (await services.comments.watchAll().first).firstWhere(
       (n) => n.body == 'Zmienione offline',
     );
     expect(row.syncStatus, EntitySyncStatus.synced);

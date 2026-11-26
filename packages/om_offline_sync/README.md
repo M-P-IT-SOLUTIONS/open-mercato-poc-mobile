@@ -14,11 +14,11 @@ final db = OfflineDatabase(executor);
 final engine = SyncEngine(
   database: db,
   api: HttpSyncApi.create(baseUrl: url, tokenProvider: readToken),
-  handlers: [CustomersHandler(db), CustomerNotesHandler(db)],
+  handlers: [CustomersHandler(db), CustomerCommentsHandler(db)],
 );
-final notes = CustomerNotesRepository(db);
+final comments = CustomerCommentsRepository(db);
 
-await notes.create(customerId: customerId, body: 'Offline note');
+await comments.create(customerId: customerId, body: 'Offline comment');
 final result = await engine.syncNow();
 ```
 

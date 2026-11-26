@@ -4,7 +4,7 @@ Krótkie zapisy decyzji wymagane przez specyfikację (§8: „Decyzje techniczne
 
 | # | Decyzja | Uzasadnienie | Konsekwencje |
 |---|---|---|---|
-| 0001 | **Encja demo: notatka klienta CRM** (`customers.note`) + read-only cache klientów (`customers.customer`) | realny przypadek użycia z relacją do klienta | aplikacja pobiera też klientów (pull-only), żeby offline dało się wybrać klienta dla nowej notatki |
+| 0001 | **Encja demo: komentarz klienta CRM** (`customers.comment` = OM `CustomerComment`) + read-only cache klientów (`customers.customer`) | realny przypadek użycia z relacją do klienta; nazwa zgodna z OM (ustalone z Jakubem 26.11.2026, wcześniej `customers.note`) | aplikacja pobiera też klientów (pull-only), żeby offline dało się wybrać klienta dla nowego komentarza; schemat lokalny v2 (migracja z `customer_notes`) |
 | 0002 | **Drift (SQLite)** jako lokalna baza i jedyne źródło odczytu dla UI | relacje, transakcje, migracje, reaktywne `watch()`, testy na bazie w pamięci; Isar porzucony, Hive bez transakcji i relacji | generowany kod (`build_runner`); daty zapisywane jako unix-seconds |
 | 0003 | **UUID z klienta = ID w OM** | brak mapowania ID tymczasowych; `create` naturalnie idempotentny; relacje offline | wymaga akceptacji ID z zewnątrz przez OM (pytanie otwarte) |
 | 0004 | **Wersja jako nieprzezroczysty token** (`String`) | klient niezależny od implementacji wersjonowania w OM | porównanie wersji wyłącznie po stronie serwera |
@@ -20,3 +20,4 @@ Krótkie zapisy decyzji wymagane przez specyfikację (§8: „Decyzje techniczne
 | 0014 | **Provider + ChangeNotifier** w aplikacji demo; pakiet udostępnia tylko `Stream`/`Future` | minimum zależności; pakiet niezależny od state managementu | — |
 | 0015 | **`FakeOpenMercatoServer` zgodny z kontraktem** + demo na emulatorze Androida | praca niezależna od backendu, deterministyczne testy, wiarygodne demo offline (tryb samolotowy odcina też fake) | stan fake serwera zapisywany do JSON, więc restart aplikacji go nie kasuje |
 | 0016 | **Pakiet `packages/om_offline_sync` w czystym Dart** | testy bez Fluttera, łatwe wydzielenie jako open source | tabele encji demo są w pakiecie (do wydzielenia, gdy dojdą kolejne encje) |
+| 0017 | **Autor komentarza nadawany przez serwer** (`authorUserId` = OM `author_user_id`; pola `authorName` nie ma) | autor wynika z tokenu, więc klientowi nie można ufać w tej kwestii | klient nie wysyła autora w `create`/`update`, a snapshot „Zachowaj moją” go nie zawiera; lokalnie `null` do pierwszego potwierdzenia |

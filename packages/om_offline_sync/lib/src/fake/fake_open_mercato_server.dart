@@ -1,7 +1,7 @@
 import 'package:clock/clock.dart';
 
 import '../api/contract.dart';
-import '../entities/customer_notes.dart';
+import '../entities/customer_comments.dart';
 import '../entities/customers.dart';
 import '../model/enums.dart';
 
@@ -13,15 +13,23 @@ import '../model/enums.dart';
 ///   a repeated `opId` returns the stored result with `replayed: true`,
 /// * soft deletes visible in pull (`deletedAt`),
 /// * monotonic change sequence used as the pull cursor,
-/// * server-side validation (empty note body, unknown customer, read-only).
+/// * server-side validation (empty comment body, unknown customer, read-only),
+/// * server-assigned fields — `authorUserId` (OM `author_user_id`) comes from
+///   the authenticated user ([currentUserId]); values sent by the client are
+///   ignored.
 class FakeOpenMercatoServer {
   FakeOpenMercatoServer({
     Clock? clock,
     this.readOnlyEntityTypes = const {customerEntityType},
+    this.currentUserId = fakeMobileUserId,
   }) : _clock = clock ?? const Clock();
+
+  /// User id the fake server assigns to the mobile client ("from the token").
+  static const fakeMobileUserId = '7d0c5f4e-0000-4000-8000-00000000a001';
 
   final Clock _clock;
   final Set<String> readOnlyEntityTypes;
+  final String currentUserId;
 
   final Map<String, Map<String, _FakeRecord>> _tables = {};
   final Map<String, OperationResult> _processed = {};
@@ -97,6 +105,7 @@ class FakeOpenMercatoServer {
 
     final table = _table(op.entityType);
     final current = table[op.entityId];
+    final payload = _clientWritable(op);
 
     switch (op.opType) {
       case OpType.create:
@@ -108,7 +117,13 @@ class FakeOpenMercatoServer {
         }
         return _applied(
           op,
-          _write(op.entityType, op.entityId, op.payload, previous: current),
+          _write(op.entityType, op.entityId, {
+            ...payload,
+            if (op.entityType == customerCommentEntityType)
+              CustomerCommentFields.authorUserId:
+                  current?.fields[CustomerCommentFields.authorUserId] ??
+                  currentUserId,
+          }, previous: current),
         );
       case OpType.update:
         if (current == null) return _conflict(op, null, 'Record not found');
@@ -122,7 +137,7 @@ class FakeOpenMercatoServer {
           op,
           _write(op.entityType, op.entityId, {
             ...current.fields,
-            ...op.payload,
+            ...payload,
           }, previous: current),
         );
       case OpType.delete:
@@ -150,25 +165,34 @@ class FakeOpenMercatoServer {
     }
   }
 
+  /// Drops fields the client must not set (server-assigned).
+  Map<String, dynamic> _clientWritable(PushOperation op) {
+    if (op.entityType != customerCommentEntityType) return op.payload;
+    return {
+      for (final e in op.payload.entries)
+        if (CustomerCommentFields.writable.contains(e.key)) e.key: e.value,
+    };
+  }
+
   OperationResult? _validate(PushOperation op) {
-    if (op.entityType != customerNoteEntityType) return null;
+    if (op.entityType != customerCommentEntityType) return null;
     if (op.opType == OpType.delete) return null;
     final p = op.payload;
     final checkBody =
-        op.opType == OpType.create || p.containsKey(CustomerNoteFields.body);
+        op.opType == OpType.create || p.containsKey(CustomerCommentFields.body);
     if (checkBody) {
-      final body = p[CustomerNoteFields.body];
+      final body = p[CustomerCommentFields.body];
       if (body is! String || body.trim().isEmpty) {
         return _rejected(
           op,
           'VALIDATION_ERROR',
-          'Note body must not be empty',
-          details: {'field': CustomerNoteFields.body},
+          'Comment body must not be empty',
+          details: {'field': CustomerCommentFields.body},
         );
       }
     }
     if (op.opType == OpType.create) {
-      final customerId = p[CustomerNoteFields.customerId];
+      final customerId = p[CustomerCommentFields.customerId];
       final customer = customerId is String
           ? _table(customerEntityType)[customerId]
           : null;
@@ -177,7 +201,7 @@ class FakeOpenMercatoServer {
           op,
           'VALIDATION_ERROR',
           'Unknown customer',
-          details: {'field': CustomerNoteFields.customerId},
+          details: {'field': CustomerCommentFields.customerId},
         );
       }
     }

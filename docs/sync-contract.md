@@ -20,6 +20,7 @@ Fake serwer to wykonywalna specyfikacja zachowania backendu. Testy w `packages/o
 | Konflikty | Optymistyczna kontrola współbieżności: `baseVersion` ≠ bieżąca wersja daje `status: conflict` z aktualnym stanem serwera. **Bez last-write-wins.** |
 | Walidacja | Serwer jest źródłem prawdy (Command Pattern / walidatory OM). Błąd walidacji jednej operacji daje `status: rejected` tylko dla niej, a reszta paczki jest przetwarzana. |
 | Zapisy | Wyłącznie przez mechanizmy OM (komendy, walidacja, eventy). Żadnych bezpośrednich zapisów do tabel core. |
+| Pola nadawane przez serwer | Np. autor komentarza (`authorUserId` = OM `author_user_id`) pochodzi z uwierzytelnionego użytkownika. Klient go nie wysyła, a wartości przysłane przez klienta serwer ignoruje. |
 | Daty | ISO-8601 UTC. |
 
 ## 2. Typy encji
@@ -27,9 +28,11 @@ Fake serwer to wykonywalna specyfikacja zachowania backendu. Testy w `packages/o
 | `entityType` | Kierunek | Pola biznesowe (wire) |
 |---|---|---|
 | `customers.customer` | tylko pull | `displayName`, `kind` (`person`/`company`) |
-| `customers.note` | push + pull | `customerId`, `body`, `authorName` |
+| `customers.comment` | push + pull | zapis: `customerId`, `body`; tylko odczyt: `authorUserId` |
 
-Nazwy typów i pól mają być zgodne z konwencją OM (do potwierdzenia). Po stronie klienta mapowanie siedzi w jednym miejscu: w handlerze encji (`CustomerNotesHandler`, `CustomersHandler`).
+`customers.comment` odpowiada encji OM `CustomerComment` (to, co w UI nazywaliśmy „notatką”). Pole `authorUserId` to OM `author_user_id`: nadaje je serwer z tokenu, a po stronie klienta jest `null`, dopóki komentarz nie zostanie potwierdzony. Innego pola autora (np. nazwy) nie ma.
+
+Pola na wire są w camelCase, spójnie z resztą kontraktu (`customerId`, `authorUserId`). Jeśli moduł mobilny ma zwracać snake_case jak w OM (`author_user_id`), zmiana dotyczy tylko stałych w `CustomerCommentFields`. Po stronie klienta mapowanie siedzi w jednym miejscu: w handlerze encji (`CustomerCommentsHandler`, `CustomersHandler`).
 
 ## 3. Push: `POST /api/mobile_sync/push`
 
@@ -42,7 +45,7 @@ Nazwy typów i pól mają być zgodne z konwencją OM (do potwierdzenia). Po str
     {
       "opId": "6f1c2c1e-6a8b-4d2f-9a51-2b0d1d4c8e10",
       "opType": "update",
-      "entityType": "customers.note",
+      "entityType": "customers.comment",
       "entityId": "b7e3d5c1-0000-4000-8000-000000000003",
       "baseVersion": "4",
       "payload": { "body": "Nowa treść" },
@@ -69,7 +72,7 @@ Nazwy typów i pól mają być zgodne z konwencją OM (do potwierdzenia). Po str
       "entityId": "b7e3d5c1-…",
       "newVersion": "5",
       "record": { "id": "b7e3d5c1-…", "version": "5", "updatedAt": "…", "deletedAt": null,
-                  "customerId": "…", "body": "Nowa treść", "authorName": "…" }
+                  "customerId": "…", "body": "Nowa treść", "authorUserId": "…" }
     },
     {
       "opId": "…",
@@ -83,7 +86,7 @@ Nazwy typów i pól mają być zgodne z konwencją OM (do potwierdzenia). Po str
       "opId": "…",
       "status": "rejected",
       "entityId": "…",
-      "error": { "code": "VALIDATION_ERROR", "message": "Note body must not be empty",
+      "error": { "code": "VALIDATION_ERROR", "message": "Comment body must not be empty",
                  "details": { "field": "body" } }
     }
   ]
@@ -121,7 +124,7 @@ Parametry: `entityType` (wymagany), `since` (kursor z poprzedniej odpowiedzi; br
 {
   "items": [
     { "id": "…", "version": "5", "updatedAt": "2026-11-25T10:15:00Z", "deletedAt": null,
-      "customerId": "…", "body": "…", "authorName": "…" }
+      "customerId": "…", "body": "…", "authorUserId": "…" }
   ],
   "nextCursor": "1842",
   "hasMore": false
@@ -135,9 +138,10 @@ Parametry: `entityType` (wymagany), `since` (kursor z poprzedniej odpowiedzi; br
 
 ## 5. Pytania otwarte do backendu
 
-1. Czy encja notatki klienta w OM przyjmuje ID nadane przez klienta? Jeśli nie, potrzebny jest fallback: mapowanie `serverId` w odpowiedzi `create`.
-2. Co jest nośnikiem wersji notatki w OM (`updated_at`, licznik, pole modułu)?
+1. Czy `CustomerComment` w OM przyjmuje ID nadane przez klienta? Jeśli nie, potrzebny jest fallback: mapowanie `serverId` w odpowiedzi `create`.
+2. Co jest nośnikiem wersji `CustomerComment` w OM (`updated_at`, licznik, pole modułu)?
 3. Czy standardowe API OM daje pull przyrostowy z usunięciami, czy potrzebny jest endpoint w module mobilnym?
 4. Gdzie trzymamy rejestr `opId` → wynik (tabela modułu mobilnego) i jak długo (TTL)?
 5. Sposób logowania aplikacji mobilnej (token użytkownika / API key) i odświeżanie tokenu.
 6. Jakie kody błędów walidacji zwraca OM (mapowanie na `error.code` / `details.field`)?
+7. Konwencja nazw pól na wire: camelCase (`customerId`, `authorUserId`) czy snake_case jak w OM (`entity_id`, `author_user_id`)? Jak w OM nazywa się pole wskazujące klienta w `CustomerComment`?

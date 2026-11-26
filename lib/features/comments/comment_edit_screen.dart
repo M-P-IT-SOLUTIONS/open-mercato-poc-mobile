@@ -7,46 +7,46 @@ import 'package:provider/provider.dart';
 import '../../app/app_services.dart';
 import '../../ui/formatting.dart';
 import '../conflicts/conflict_sheet.dart';
-import 'notes_controller.dart';
+import 'comments_controller.dart';
 
-/// Create (noteId == null) or edit a customer note. All writes are local
+/// Create (commentId == null) or edit a customer comment. All writes are local
 /// first; synchronization happens in the background.
-class NoteEditScreen extends StatefulWidget {
-  const NoteEditScreen({super.key, this.noteId, this.initialCustomerId});
+class CommentEditScreen extends StatefulWidget {
+  const CommentEditScreen({super.key, this.commentId, this.initialCustomerId});
 
-  final String? noteId;
+  final String? commentId;
   final String? initialCustomerId;
 
   @override
-  State<NoteEditScreen> createState() => _NoteEditScreenState();
+  State<CommentEditScreen> createState() => _CommentEditScreenState();
 }
 
-class _NoteEditScreenState extends State<NoteEditScreen> {
+class _CommentEditScreenState extends State<CommentEditScreen> {
   final _body = TextEditingController();
   String? _customerId;
   String? _lastSeenBody;
-  StreamSubscription<CustomerNote?>? _noteSub;
-  CustomerNote? _note;
+  StreamSubscription<CustomerComment?>? _commentSub;
+  CustomerComment? _comment;
   bool _loaded = false;
 
   AppServices get _services => context.read<AppServices>();
-  bool get _isNew => widget.noteId == null;
+  bool get _isNew => widget.commentId == null;
 
   @override
   void initState() {
     super.initState();
     _customerId = widget.initialCustomerId;
-    if (widget.noteId != null) {
-      _noteSub = context
+    if (widget.commentId != null) {
+      _commentSub = context
           .read<AppServices>()
-          .notes
-          .watchById(widget.noteId!)
-          .listen((note) {
+          .comments
+          .watchById(widget.commentId!)
+          .listen((comment) {
             // Text is updated here (not in build) to avoid mutating the
             // controller while the tree is building.
-            if (note != null) _syncText(note);
+            if (comment != null) _syncText(comment);
             setState(() {
-              _note = note;
+              _comment = comment;
               _loaded = true;
             });
           });
@@ -55,30 +55,30 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
 
   @override
   void dispose() {
-    _noteSub?.cancel();
+    _commentSub?.cancel();
     _body.dispose();
     super.dispose();
   }
 
   /// Refreshes the text field with new data unless the user is editing.
-  void _syncText(CustomerNote note) {
+  void _syncText(CustomerComment comment) {
     if (_lastSeenBody == null || _body.text == _lastSeenBody) {
-      _body.text = note.body;
+      _body.text = comment.body;
     }
-    _lastSeenBody = note.body;
+    _lastSeenBody = comment.body;
   }
 
   Future<void> _save() async {
-    final notes = _services.notes;
+    final comments = _services.comments;
     try {
       if (_isNew) {
         if (_customerId == null) {
           showSnack(context, 'Wybierz klienta');
           return;
         }
-        await notes.create(customerId: _customerId!, body: _body.text);
+        await comments.create(customerId: _customerId!, body: _body.text);
       } else {
-        await notes.updateBody(widget.noteId!, _body.text);
+        await comments.updateBody(widget.commentId!, _body.text);
       }
       if (!mounted) return;
       showSnack(context, 'Zapisano lokalnie — zostanie zsynchronizowane');
@@ -92,9 +92,9 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Usunąć notatkę?'),
+        title: const Text('Usunąć komentarz?'),
         content: const Text(
-          'Notatka zniknie z listy od razu. Usunięcie na serwerze nastąpi '
+          'Komentarz zniknie z listy od razu. Usunięcie na serwerze nastąpi '
           'podczas synchronizacji.',
         ),
         actions: [
@@ -110,25 +110,25 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await _services.notes.delete(widget.noteId!);
+    await _services.comments.delete(widget.commentId!);
     if (mounted) Navigator.of(context).pop();
   }
 
   void _simulateDeviceB() {
     final server = _services.fakeServer!;
-    final current = server.find(customerNoteEntityType, widget.noteId!);
+    final current = server.find(customerCommentEntityType, widget.commentId!);
     if (current == null || current.isDeleted) {
-      showSnack(context, 'Tej notatki nie ma (jeszcze) na serwerze');
+      showSnack(context, 'Tego komentarza nie ma (jeszcze) na serwerze');
       return;
     }
-    server.upsertExternal(customerNoteEntityType, widget.noteId!, {
+    server.upsertExternal(customerCommentEntityType, widget.commentId!, {
       'body':
           '${current.fields['body']} '
           '[zmiana z urządzenia B ${formatTime(DateTime.now())}]',
     });
     showSnack(
       context,
-      'Serwer: notatka zmieniona przez „urządzenie B” (wersja '
+      'Serwer: komentarz zmieniony przez „urządzenie B” (wersja '
       '${int.parse(current.version!) + 1})',
     );
   }
@@ -139,20 +139,20 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
     if (!_loaded) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    final note = _note;
-    if (note == null) {
+    final comment = _comment;
+    if (comment == null) {
       return Scaffold(
         appBar: AppBar(),
-        body: const Center(child: Text('Notatka została usunięta.')),
+        body: const Center(child: Text('Komentarz został usunięty.')),
       );
     }
-    return _buildExisting(context, note);
+    return _buildExisting(context, comment);
   }
 
   Widget _buildNew(BuildContext context) {
-    final customers = context.watch<NotesController>().customers;
+    final customers = context.watch<CommentsController>().customers;
     return Scaffold(
-      appBar: AppBar(title: const Text('Nowa notatka')),
+      appBar: AppBar(title: const Text('Nowy komentarz')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -178,15 +178,15 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
     );
   }
 
-  Widget _buildExisting(BuildContext context, CustomerNote note) {
+  Widget _buildExisting(BuildContext context, CustomerComment comment) {
     final services = context.read<AppServices>();
-    final visual = syncStatusVisual(note.syncStatus);
+    final visual = syncStatusVisual(comment.syncStatus);
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: Text(note.customerName ?? 'Notatka'),
+        title: Text(comment.customerName ?? 'Komentarz'),
         actions: [
-          if (!note.isDeleted)
+          if (!comment.isDeleted)
             IconButton(
               tooltip: 'Usuń',
               onPressed: _delete,
@@ -214,24 +214,33 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
               Text(visual.label),
               const Spacer(),
               Text(
-                note.serverVersion == null
+                comment.serverVersion == null
                     ? 'nowa (brak na serwerze)'
-                    : 'wersja serwera: ${note.serverVersion}',
+                    : 'wersja serwera: ${comment.serverVersion}',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
           const SizedBox(height: 4),
-          Text('ID: ${note.id}', style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            'ID: ${comment.id}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          Text(
+            comment.authorUserId == null
+                ? 'Autor: nadawany przez serwer przy synchronizacji'
+                : 'Autor (author_user_id): ${shortId(comment.authorUserId!)}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           const SizedBox(height: 12),
-          if (note.syncStatus == EntitySyncStatus.conflict)
-            _ConflictBanner(note: note),
-          if (note.syncStatus == EntitySyncStatus.error)
-            _RejectedBanner(noteId: note.id),
-          if (note.isDeleted)
+          if (comment.syncStatus == EntitySyncStatus.conflict)
+            _ConflictBanner(comment: comment),
+          if (comment.syncStatus == EntitySyncStatus.error)
+            _RejectedBanner(commentId: comment.id),
+          if (comment.isDeleted)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('Usunięta na tym urządzeniu (czeka na decyzję).'),
+              child: Text('Usunięty na tym urządzeniu (czeka na decyzję).'),
             )
           else ...[
             _bodyField(),
@@ -252,7 +261,7 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
     minLines: 4,
     maxLines: 10,
     decoration: const InputDecoration(
-      labelText: 'Treść notatki',
+      labelText: 'Treść komentarza',
       border: OutlineInputBorder(),
       alignLabelWithHint: true,
     ),
@@ -260,17 +269,17 @@ class _NoteEditScreenState extends State<NoteEditScreen> {
 }
 
 class _ConflictBanner extends StatelessWidget {
-  const _ConflictBanner({required this.note});
+  const _ConflictBanner({required this.comment});
 
-  final CustomerNote note;
+  final CustomerComment comment;
 
   @override
   Widget build(BuildContext context) {
     final services = context.read<AppServices>();
     return StreamBuilder<SyncConflict?>(
       stream: services.engine.watchOpenConflictFor(
-        customerNoteEntityType,
-        note.id,
+        customerCommentEntityType,
+        comment.id,
       ),
       builder: (context, snapshot) {
         final conflict = snapshot.data;
@@ -282,7 +291,7 @@ class _ConflictBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Ta notatka została zmieniona na serwerze, zanim Twoja '
+                  'Ten komentarz został zmieniony na serwerze, zanim Twoja '
                   'zmiana dotarła. Twoje dane są bezpieczne — zdecyduj, '
                   'którą wersję zachować.',
                 ),
@@ -290,7 +299,7 @@ class _ConflictBanner extends StatelessWidget {
                 FilledButton.tonalIcon(
                   onPressed: conflict == null
                       ? null
-                      : () => showConflictSheet(context, conflict, note),
+                      : () => showConflictSheet(context, conflict, comment),
                   icon: const Icon(Icons.compare_arrows),
                   label: const Text('Rozwiąż konflikt'),
                 ),
@@ -304,9 +313,9 @@ class _ConflictBanner extends StatelessWidget {
 }
 
 class _RejectedBanner extends StatelessWidget {
-  const _RejectedBanner({required this.noteId});
+  const _RejectedBanner({required this.commentId});
 
-  final String noteId;
+  final String commentId;
 
   @override
   Widget build(BuildContext context) {
@@ -314,8 +323,8 @@ class _RejectedBanner extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return StreamBuilder<List<OutboxOperation>>(
       stream: services.engine.outbox.watchUnsettledFor(
-        customerNoteEntityType,
-        noteId,
+        customerCommentEntityType,
+        commentId,
       ),
       builder: (context, snapshot) {
         final failed = snapshot.data
@@ -341,8 +350,8 @@ class _RejectedBanner extends StatelessWidget {
                     OutlinedButton(
                       onPressed: () async {
                         await services.engine.retryFailed(
-                          customerNoteEntityType,
-                          noteId,
+                          customerCommentEntityType,
+                          commentId,
                         );
                         services.scheduler.requestSync();
                       },
@@ -351,8 +360,8 @@ class _RejectedBanner extends StatelessWidget {
                     OutlinedButton(
                       onPressed: () async {
                         await services.engine.discardLocalChanges(
-                          customerNoteEntityType,
-                          noteId,
+                          customerCommentEntityType,
+                          commentId,
                         );
                         services.scheduler.requestSync();
                       },

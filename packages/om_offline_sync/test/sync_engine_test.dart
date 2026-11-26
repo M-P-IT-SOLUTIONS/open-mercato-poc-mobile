@@ -20,13 +20,13 @@ void main() {
 
   tearDown(() => device.close());
 
-  test('initial pull stores customers and notes as synced', () async {
+  test('initial pull stores customers and comments as synced', () async {
     final result = await device.sync();
     expect(result.outcome, SyncOutcome.success);
     expect(await device.customers.all(), hasLength(2));
-    final note = await device.row(seededNoteId);
-    expect(note!.syncStatus, EntitySyncStatus.synced);
-    expect(note.serverVersion, '1');
+    final comment = await device.row(seededCommentId);
+    expect(comment!.syncStatus, EntitySyncStatus.synced);
+    expect(comment.serverVersion, '1');
     expect(device.engine.state.phase, SyncPhase.idle);
     expect(device.engine.state.lastSyncedAt, time.now);
   });
@@ -35,7 +35,10 @@ void main() {
     test('network error keeps data, schedules exponential backoff', () async {
       await device.sync();
       device.goOffline();
-      final id = await device.notes.create(customerId: acmeId, body: 'Offline');
+      final id = await device.comments.create(
+        customerId: acmeId,
+        body: 'Offline',
+      );
 
       final r1 = await device.sync();
       expect(r1.outcome, SyncOutcome.offline);
@@ -61,7 +64,7 @@ void main() {
       device.goOnline();
       final r3 = await device.sync();
       expect(r3.applied, 0, reason: 'backoff not elapsed');
-      expect(server.find(customerNoteEntityType, id), isNull);
+      expect(server.find(customerCommentEntityType, id), isNull);
 
       time.advance(const Duration(seconds: 4));
       final r4 = await device.sync();
@@ -71,7 +74,7 @@ void main() {
       expect(row!.syncStatus, EntitySyncStatus.synced);
       expect(row.serverVersion, '1');
       expect(
-        server.find(customerNoteEntityType, id)!.fields['body'],
+        server.find(customerCommentEntityType, id)!.fields['body'],
         'Offline',
       );
     });
@@ -79,25 +82,25 @@ void main() {
     test('manual sync ignores backoff', () async {
       await device.sync();
       device.goOffline();
-      final id = await device.notes.create(customerId: acmeId, body: 'x');
+      final id = await device.comments.create(customerId: acmeId, body: 'x');
       await device.sync();
       device.goOnline();
       final result = await device.sync(force: true);
       expect(result.applied, 1);
-      expect(server.find(customerNoteEntityType, id), isNotNull);
+      expect(server.find(customerCommentEntityType, id), isNotNull);
     });
 
     test(
       'server error (503) schedules retry and reports serverError',
       () async {
         await device.sync();
-        await device.notes.updateBody(seededNoteId, 'x');
+        await device.comments.updateBody(seededCommentId, 'x');
         device.api.mode = FakeNetworkMode.serverError;
         final result = await device.sync();
         expect(result.outcome, SyncOutcome.serverError);
         expect(result.retryScheduled, 1);
         expect(
-          (await device.unsettled(seededNoteId)).single.lastErrorCode,
+          (await device.unsettled(seededCommentId)).single.lastErrorCode,
           'server',
         );
       },
@@ -105,16 +108,16 @@ void main() {
 
     test('401 stops the cycle without consuming attempts or data', () async {
       await device.sync();
-      await device.notes.updateBody(seededNoteId, 'x');
+      await device.comments.updateBody(seededCommentId, 'x');
       device.api.mode = FakeNetworkMode.unauthorized;
       final result = await device.sync();
       expect(result.outcome, SyncOutcome.authRequired);
       expect(device.engine.state.phase, SyncPhase.authRequired);
-      final op = (await device.unsettled(seededNoteId)).single;
+      final op = (await device.unsettled(seededCommentId)).single;
       expect(op.status, OutboxStatus.pending);
       expect(op.attempts, 0);
       expect(op.nextAttemptAt, isNull);
-      expect((await device.row(seededNoteId))!.body, 'x');
+      expect((await device.row(seededCommentId))!.body, 'x');
 
       device.goOnline();
       expect((await device.sync()).applied, 1);
@@ -124,14 +127,14 @@ void main() {
   group('validation errors', () {
     test('rejected operation is marked failed and not retried', () async {
       await device.sync();
-      await device.notes.updateBody(seededNoteId, '   ');
+      await device.comments.updateBody(seededCommentId, '   ');
       final r1 = await device.sync();
       expect(r1.rejected, 1);
-      final op = (await device.unsettled(seededNoteId)).single;
+      final op = (await device.unsettled(seededCommentId)).single;
       expect(op.status, OutboxStatus.failed);
       expect(op.lastErrorCode, 'VALIDATION_ERROR');
       expect(
-        (await device.row(seededNoteId))!.syncStatus,
+        (await device.row(seededCommentId))!.syncStatus,
         EntitySyncStatus.error,
       );
 
@@ -144,27 +147,27 @@ void main() {
       );
 
       // User fixes the data -> merged into the failed op and sent again.
-      await device.notes.updateBody(seededNoteId, 'Poprawiona');
-      expect(await device.unsettled(seededNoteId), hasLength(1));
+      await device.comments.updateBody(seededCommentId, 'Poprawiona');
+      expect(await device.unsettled(seededCommentId), hasLength(1));
       final r2 = await device.sync();
       expect(r2.applied, 1);
       expect(
-        server.find(customerNoteEntityType, seededNoteId)!.fields['body'],
+        server.find(customerCommentEntityType, seededCommentId)!.fields['body'],
         'Poprawiona',
       );
     });
 
     test('discardLocalChanges restores server state', () async {
       await device.sync();
-      await device.notes.updateBody(seededNoteId, '');
+      await device.comments.updateBody(seededCommentId, '');
       await device.sync();
       await device.engine.discardLocalChanges(
-        customerNoteEntityType,
-        seededNoteId,
+        customerCommentEntityType,
+        seededCommentId,
       );
-      expect(await device.unsettled(seededNoteId), isEmpty);
+      expect(await device.unsettled(seededCommentId), isEmpty);
       await device.sync();
-      expect((await device.row(seededNoteId))!.body, 'Pierwsza notatka');
+      expect((await device.row(seededCommentId))!.body, 'Pierwszy komentarz');
     });
   });
 
@@ -179,8 +182,11 @@ void main() {
       final first = Device(server, time, executor: NativeDatabase(file));
       await first.sync();
       first.goOffline();
-      final id = await first.notes.create(customerId: kowalskiId, body: 'Nowa');
-      await first.notes.updateBody(seededNoteId, 'Edytowana offline');
+      final id = await first.comments.create(
+        customerId: kowalskiId,
+        body: 'Nowa',
+      );
+      await first.comments.updateBody(seededCommentId, 'Edytowana offline');
       // Simulate the app being killed while a request was in flight.
       final ops = await first.outbox.all();
       await first.outbox.markInFlight([ops.last.seq]);
@@ -189,15 +195,18 @@ void main() {
       final second = Device(server, time, executor: NativeDatabase(file));
       addTearDown(second.close);
       expect((await second.row(id))!.body, 'Nowa');
-      expect((await second.row(seededNoteId))!.body, 'Edytowana offline');
+      expect((await second.row(seededCommentId))!.body, 'Edytowana offline');
       final queued = await second.outbox.all();
       expect(queued.where((o) => o.status != OutboxStatus.done), hasLength(2));
 
       final result = await second.sync();
       expect(result.applied, 2);
-      expect(server.find(customerNoteEntityType, id)!.fields['body'], 'Nowa');
       expect(
-        server.find(customerNoteEntityType, seededNoteId)!.fields['body'],
+        server.find(customerCommentEntityType, id)!.fields['body'],
+        'Nowa',
+      );
+      expect(
+        server.find(customerCommentEntityType, seededCommentId)!.fields['body'],
         'Edytowana offline',
       );
     });
@@ -206,13 +215,13 @@ void main() {
   group('duplicate requests (idempotency)', () {
     test('lost response + retry creates exactly one record', () async {
       await device.sync();
-      final id = await device.notes.create(customerId: acmeId, body: 'Raz');
+      final id = await device.comments.create(customerId: acmeId, body: 'Raz');
       device.api.dropNextPushResponses = 1;
 
       final r1 = await device.sync();
       expect(r1.outcome, SyncOutcome.offline);
       expect(
-        server.find(customerNoteEntityType, id),
+        server.find(customerCommentEntityType, id),
         isNotNull,
         reason: 'server applied it, only the response was lost',
       );
@@ -222,8 +231,8 @@ void main() {
       expect(r2.applied, 1);
       expect(r2.replayed, 1);
       expect(server.processedOperationCount, processed);
-      expect(server.list(customerNoteEntityType), hasLength(2));
-      expect(server.find(customerNoteEntityType, id)!.version, '1');
+      expect(server.list(customerCommentEntityType), hasLength(2));
+      expect(server.find(customerCommentEntityType, id)!.version, '1');
       expect((await device.row(id))!.syncStatus, EntitySyncStatus.synced);
     });
 
@@ -234,16 +243,16 @@ void main() {
         database: db,
         api: replayable,
         clock: time.clock,
-        handlers: [CustomersHandler(db), CustomerNotesHandler(db)],
+        handlers: [CustomersHandler(db), CustomerCommentsHandler(db)],
       );
       addTearDown(engine.dispose);
       await engine.syncNow();
-      await device.notes.create(customerId: acmeId, body: 'A');
-      await device.notes.updateBody(seededNoteId, 'B');
+      await device.comments.create(customerId: acmeId, body: 'A');
+      await device.comments.updateBody(seededCommentId, 'B');
       await engine.syncNow();
-      final countBefore = server.list(customerNoteEntityType).length;
+      final countBefore = server.list(customerCommentEntityType).length;
       final versionBefore = server
-          .find(customerNoteEntityType, seededNoteId)!
+          .find(customerCommentEntityType, seededCommentId)!
           .version;
 
       final replay = await replayable.replayLastPush();
@@ -253,9 +262,9 @@ void main() {
         replay.results.every((r) => r.status == OperationStatus.applied),
         isTrue,
       );
-      expect(server.list(customerNoteEntityType), hasLength(countBefore));
+      expect(server.list(customerCommentEntityType), hasLength(countBefore));
       expect(
-        server.find(customerNoteEntityType, seededNoteId)!.version,
+        server.find(customerCommentEntityType, seededCommentId)!.version,
         versionBefore,
       );
     });
@@ -274,11 +283,11 @@ void main() {
         }
       };
 
-      await device.notes.updateBody(seededNoteId, 'A');
+      await device.comments.updateBody(seededCommentId, 'A');
       final running = device.sync();
       await arrived.future; // op A is in flight now
-      await device.notes.updateBody(seededNoteId, 'B');
-      final ops = await device.unsettled(seededNoteId);
+      await device.comments.updateBody(seededCommentId, 'B');
+      final ops = await device.unsettled(seededCommentId);
       expect(ops, hasLength(2), reason: 'in-flight op is never coalesced');
       expect(ops.last.baseVersion, '1');
 
@@ -286,10 +295,10 @@ void main() {
       final result = await running;
       expect(result.applied, 2);
       expect(result.conflicts, 0, reason: 'B was rebased onto version 2');
-      final remote = server.find(customerNoteEntityType, seededNoteId)!;
+      final remote = server.find(customerCommentEntityType, seededCommentId)!;
       expect(remote.fields['body'], 'B');
       expect(remote.version, '3');
-      final row = await device.row(seededNoteId);
+      final row = await device.row(seededCommentId);
       expect(row!.syncStatus, EntitySyncStatus.synced);
       expect(row.serverVersion, '3');
     });
@@ -297,25 +306,28 @@ void main() {
     test('two offline edits are sent as one operation', () async {
       await device.sync();
       device.goOffline();
-      await device.notes.updateBody(seededNoteId, 'A');
-      await device.notes.updateBody(seededNoteId, 'B');
+      await device.comments.updateBody(seededCommentId, 'A');
+      await device.comments.updateBody(seededCommentId, 'B');
       device.goOnline();
       final result = await device.sync();
       expect(result.applied, 1);
-      expect(server.find(customerNoteEntityType, seededNoteId)!.version, '2');
+      expect(
+        server.find(customerCommentEntityType, seededCommentId)!.version,
+        '2',
+      );
     });
 
     test('create then update after a failed attempt keeps order', () async {
       await device.sync();
       device.goOffline();
-      final id = await device.notes.create(customerId: acmeId, body: 'v1');
+      final id = await device.comments.create(customerId: acmeId, body: 'v1');
       await device.sync(); // create attempted once -> not coalescable anymore
-      await device.notes.updateBody(id, 'v2');
+      await device.comments.updateBody(id, 'v2');
       device.goOnline();
       final result = await device.sync(force: true);
       expect(result.applied, 2);
       expect(result.conflicts, 0);
-      final remote = server.find(customerNoteEntityType, id)!;
+      final remote = server.find(customerCommentEntityType, id)!;
       expect(remote.fields['body'], 'v2');
       expect(remote.version, '2');
     });
@@ -326,7 +338,7 @@ void main() {
       await device.sync();
       final gate = Completer<void>();
       device.api.beforePush = (_) => gate.future;
-      await device.notes.updateBody(seededNoteId, 'x');
+      await device.comments.updateBody(seededCommentId, 'x');
 
       final a = device.sync();
       final b = device.sync();
@@ -344,49 +356,97 @@ void main() {
     test('does not overwrite records with local changes', () async {
       await device.sync();
       device.goOffline();
-      await device.notes.updateBody(seededNoteId, 'Lokalna');
+      await device.comments.updateBody(seededCommentId, 'Lokalna');
       await device.sync(); // fails, backoff 2 s
       device.goOnline();
-      server.upsertExternal(customerNoteEntityType, seededNoteId, {
+      server.upsertExternal(customerCommentEntityType, seededCommentId, {
         'body': 'Serwerowa',
       });
 
       final result = await device.sync(); // push not due, pull runs
       expect(result.pullSkipped, 1);
-      expect((await device.row(seededNoteId))!.body, 'Lokalna');
+      expect((await device.row(seededCommentId))!.body, 'Lokalna');
     });
 
     test('server delete removes the local record', () async {
       await device.sync();
-      server.deleteExternal(customerNoteEntityType, seededNoteId);
+      server.deleteExternal(customerCommentEntityType, seededCommentId);
       await device.sync();
-      expect(await device.row(seededNoteId), isNull);
+      expect(await device.row(seededCommentId), isNull);
     });
 
     test(
       'local delete is pushed and the row removed after confirmation',
       () async {
         await device.sync();
-        await device.notes.delete(seededNoteId);
+        await device.comments.delete(seededCommentId);
         final result = await device.sync();
         expect(result.applied, 1);
         expect(
-          server.find(customerNoteEntityType, seededNoteId)!.deletedAt,
+          server.find(customerCommentEntityType, seededCommentId)!.deletedAt,
           isNotNull,
         );
-        expect(await device.row(seededNoteId), isNull);
+        expect(await device.row(seededCommentId), isNull);
       },
     );
 
     test('incremental pull uses the cursor', () async {
       await device.sync();
-      server.upsertExternal(customerNoteEntityType, 'note-2', {
+      server.upsertExternal(customerCommentEntityType, 'comment-2', {
         'customerId': kowalskiId,
         'body': 'Druga',
       });
       final result = await device.sync();
       expect(result.pulled, 1, reason: 'only the changed record is pulled');
-      expect((await device.row('note-2'))!.body, 'Druga');
+      expect((await device.row('comment-2'))!.body, 'Druga');
+    });
+  });
+
+  group('author (author_user_id)', () {
+    test('is assigned by the server, not sent by the client', () async {
+      await device.sync();
+      final id = await device.comments.create(customerId: acmeId, body: 'x');
+      expect((await device.row(id))!.authorUserId, isNull);
+      final op = (await device.unsettled(id)).single;
+      expect(
+        op.payload.containsKey(CustomerCommentFields.authorUserId),
+        isFalse,
+      );
+
+      await device.sync();
+      expect(
+        server.find(customerCommentEntityType, id)!.fields['authorUserId'],
+        FakeOpenMercatoServer.fakeMobileUserId,
+      );
+      expect(
+        (await device.row(id))!.authorUserId,
+        FakeOpenMercatoServer.fakeMobileUserId,
+      );
+    });
+
+    test('client cannot overwrite the author', () async {
+      await device.sync();
+      final result = server.applyOperation(
+        PushOperation(
+          opId: 'forged',
+          opType: OpType.update,
+          entityType: customerCommentEntityType,
+          entityId: seededCommentId,
+          baseVersion: '1',
+          payload: const {'body': 'y', 'authorUserId': 'someone-else'},
+          clientTimestamp: time.now,
+        ),
+      );
+      expect(result.status, OperationStatus.applied);
+      expect(result.record!.fields['authorUserId'], officeUserId);
+      expect(result.record!.fields['body'], 'y');
+    });
+
+    test('editing keeps the original author', () async {
+      await device.sync();
+      await device.comments.updateBody(seededCommentId, 'Zmiana');
+      await device.sync();
+      expect((await device.row(seededCommentId))!.authorUserId, officeUserId);
     });
   });
 }

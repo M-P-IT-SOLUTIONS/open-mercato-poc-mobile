@@ -1,6 +1,6 @@
 # Open Mercato Mobile — Offline-first PoC
 
-Proof of concept aplikacji mobilnej (Flutter) zintegrowanej z [Open Mercato](https://github.com/open-mercato), z pracą offline i synchronizacją. Encja demonstracyjna: **notatka klienta CRM**.
+Proof of concept aplikacji mobilnej (Flutter) zintegrowanej z [Open Mercato](https://github.com/open-mercato), z pracą offline i synchronizacją. Encja demonstracyjna: **komentarz klienta CRM** (OM `CustomerComment`, typ `customers.comment`).
 
 - Specyfikacja: [`docs/open-mercato-specka.pdf`](docs/open-mercato-specka.pdf)
 - Plan wdrożeniowy (część mobilna): [`docs/plan-wdrozeniowy-mikolaj-dygon.md`](docs/plan-wdrozeniowy-mikolaj-dygon.md)
@@ -12,7 +12,7 @@ Proof of concept aplikacji mobilnej (Flutter) zintegrowanej z [Open Mercato](htt
 ```
 lib/                          aplikacja demo (Provider + ChangeNotifier)
   app/                        konfiguracja, składanie usług, fake backend, token
-  features/notes/             lista i edycja notatek
+  features/comments/          lista i edycja komentarzy
   features/conflicts/         arkusz rozwiązywania konfliktu
   features/sync/              stan synchronizacji, pasek statusu
   features/debug/             narzędzia demo (symulacja awarii, replay, outbox)
@@ -71,8 +71,8 @@ Pokrycie scenariuszy ze specyfikacji (§3.5):
 |---|---|---|
 | 1–2 | Uruchom aplikację, pobierz rekordy | start → automatyczna synchronizacja (albo przycisk ⟳ / pociągnij listę) |
 | 3 | Wyłącz internet | tryb samolotowy w emulatorze (działa też dla fake backendu) |
-| 4 | Edytuj notatkę i dodaj nową | ikonka ☁↑ = czeka na wysłanie; pasek „Zmiany w kolejce: N” |
+| 4 | Edytuj komentarz i dodaj nowy | ikonka ☁↑ = czeka na wysłanie; pasek „Zmiany w kolejce: N” |
 | 5–6 | Zamknij i otwórz aplikację | dane i kolejka są w SQLite |
 | 7–8 | Włącz internet, synchronizuj | automatycznie po powrocie sieci albo ⟳; w trybie fake sprawdź liczniki w „Narzędziach demo” |
-| 9 | Ponów te same żądania | Narzędzia demo → „Wyślij ponownie ostatnią paczkę” → wyniki `replayed`, liczba notatek bez zmian. Dodatkowo „Zgub odpowiedź na następny push” symuluje utraconą odpowiedź. |
-| 10 | Konflikt | w notatce menu ⋮ → „Symuluj zmianę z urządzenia B” (albo edycja w panelu OM), potem edycja lokalna offline → sync → ⚠ → „Rozwiąż konflikt” |
+| 9 | Ponów te same żądania | Narzędzia demo → „Wyślij ponownie ostatnią paczkę” → wyniki `replayed`, liczba komentarzy bez zmian. Dodatkowo „Zgub odpowiedź na następny push” symuluje utraconą odpowiedź. |
+| 10 | Konflikt | w komentarzu menu ⋮ → „Symuluj zmianę z urządzenia B” (albo edycja w panelu OM), potem edycja lokalna offline → sync → ⚠ → „Rozwiąż konflikt” |

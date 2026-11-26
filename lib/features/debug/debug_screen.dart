@@ -3,6 +3,7 @@ import 'package:om_offline_sync/om_offline_sync.dart';
 import 'package:provider/provider.dart';
 
 import '../../app/app_services.dart';
+import '../../app/fake_backend.dart';
 import '../../ui/formatting.dart';
 import '../sync/sync_controller.dart';
 
@@ -36,7 +37,7 @@ class _DebugScreenState extends State<DebugScreen> {
 
   Future<void> _replay() async {
     final server = _services.fakeServer;
-    final before = server?.list(customerNoteEntityType).length;
+    final before = server?.list(customerCommentEntityType).length;
     try {
       final response = await _services.api.replayLastPush();
       if (!mounted) return;
@@ -44,7 +45,7 @@ class _DebugScreenState extends State<DebugScreen> {
         showSnack(context, 'Nic jeszcze nie wysłano');
         return;
       }
-      final after = server?.list(customerNoteEntityType).length;
+      final after = server?.list(customerCommentEntityType).length;
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -61,7 +62,7 @@ class _DebugScreenState extends State<DebugScreen> {
                   ),
                 if (before != null) ...[
                   const SizedBox(height: 12),
-                  Text('Notatek na serwerze: przed $before, po $after'),
+                  Text('Komentarzy na serwerze: przed $before, po $after'),
                 ],
               ],
             ),
@@ -79,20 +80,20 @@ class _DebugScreenState extends State<DebugScreen> {
     }
   }
 
-  void _addNoteAsDeviceB() {
+  void _addCommentAsDeviceB() {
     final server = _services.fakeServer!;
     final customers = server.list(customerEntityType);
     if (customers.isEmpty) return;
     final id = _services.engine.outbox.newOpId();
-    server.upsertExternal(customerNoteEntityType, id, {
+    server.upsertExternal(customerCommentEntityType, id, {
       'customerId': customers.first.id,
-      'body': 'Notatka dodana z urządzenia B o ${formatTime(DateTime.now())}',
-      'authorName': 'Urządzenie B',
+      'body': 'Komentarz dodany z urządzenia B o ${formatTime(DateTime.now())}',
+      CustomerCommentFields.authorUserId: deviceBUserId,
     });
     setState(() {});
     showSnack(
       context,
-      'Dodano notatkę na serwerze — zsynchronizuj, by ją pobrać',
+      'Dodano komentarz na serwerze — zsynchronizuj, by go pobrać',
     );
   }
 
@@ -197,13 +198,13 @@ class _DebugScreenState extends State<DebugScreen> {
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: _addNoteAsDeviceB,
+              onPressed: _addCommentAsDeviceB,
               icon: const Icon(Icons.devices_other),
-              label: const Text('Dodaj notatkę jako urządzenie B'),
+              label: const Text('Dodaj komentarz jako urządzenie B'),
             ),
             const SizedBox(height: 8),
             Text(
-              'Serwer: notatek ${server.list(customerNoteEntityType).length}, '
+              'Serwer: komentarzy ${server.list(customerCommentEntityType).length}, '
               'przetworzonych operacji ${server.processedOperationCount}',
               style: textTheme.bodySmall,
             ),
@@ -240,7 +241,7 @@ class _DebugScreenState extends State<DebugScreen> {
                         '${outboxStatusLabel(op.status)}',
                       ),
                       subtitle: Text(
-                        'op ${shortId(op.opId)} · notatka ${shortId(op.entityId)}'
+                        'op ${shortId(op.opId)} · komentarz ${shortId(op.entityId)}'
                         ' · baza ${op.baseVersion ?? '—'} · próby ${op.attempts}'
                         '${op.nextAttemptAt != null ? ' · następna ${formatTime(op.nextAttemptAt!)}' : ''}'
                         '${op.lastErrorCode != null ? '\n${op.lastErrorCode}: ${op.lastErrorMessage ?? ''}' : ''}',

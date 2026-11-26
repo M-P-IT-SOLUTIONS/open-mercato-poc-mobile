@@ -46,31 +46,35 @@ void main() {
     online = false;
     scheduler.start();
     connectivity.add(false);
-    await device.notes.updateBody(seededNoteId, 'Offline');
+    await device.comments.updateBody(seededCommentId, 'Offline');
     await scheduler.syncNow(); // fails -> backoff 2 s (test clock is frozen)
-    final op = (await device.unsettled(seededNoteId)).single;
+    final op = (await device.unsettled(seededCommentId)).single;
     expect(op.attempts, 1);
 
     online = true;
     connectivity.add(true);
     await waitFor(
       () =>
-          server.find(customerNoteEntityType, seededNoteId)!.fields['body'] ==
+          server
+              .find(customerCommentEntityType, seededCommentId)!
+              .fields['body'] ==
           'Offline',
     );
   });
 
   test('local change requests a debounced sync when online', () async {
     scheduler.start();
-    final repo = CustomerNotesRepository(
+    final repo = CustomerCommentsRepository(
       device.db,
       clock: time.clock,
       onLocalChange: scheduler.requestSync,
     );
-    await repo.updateBody(seededNoteId, 'Auto');
+    await repo.updateBody(seededCommentId, 'Auto');
     await waitFor(
       () =>
-          server.find(customerNoteEntityType, seededNoteId)!.fields['body'] ==
+          server
+              .find(customerCommentEntityType, seededCommentId)!
+              .fields['body'] ==
           'Auto',
     );
   });
