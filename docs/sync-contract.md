@@ -150,6 +150,7 @@ Parametry: `entityType` (wymagany), `since` (kursor z poprzedniej odpowiedzi; br
 - Zwracany jest **bieżący stan** rekordów zmienionych po kursorze, uporządkowany rosnąco po kursorze.
 - Usunięcia muszą być widoczne (`deletedAt` ≠ `null`, tombstone). Inaczej pull przyrostowy ich nie zobaczy. OM usuwa komentarze **fizycznie** (sprawdzone 26.11), więc tombstone'y pochodzą z tabeli usunięć w module `mobile_sync`, zasilanej przez push `delete` i event `customers.comment.deleted`.
 - Wariant minimalny (pierwsza iteracja): pełna lista bez `since`, `hasMore: false`. Klient działa tak samo.
+- **Stan 26.11:** endpoint działa w module `mobile_sync` z kursorem i usunięciami (także z panelu OM). Wersja i `updatedAt` w ISO-8601, `nextCursor` jak w przykładzie jest nieprzezroczystym stringiem (research §13). Błędy: `400 INVALID_CURSOR`, `400 UNKNOWN_ENTITY_TYPE`.
 
 ## 5. Logowanie (natywne endpointy OM)
 

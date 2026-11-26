@@ -275,8 +275,43 @@ Czego nie sprawdzałem: logowania z emulatora Androida (`10.0.2.2`), zachowania 
 
 **Ograniczenia tej wersji:**
 
-- Nie ma `pull` ani tabeli usunięć (§11). Następny krok.
+- ~~Nie ma `pull` ani tabeli usunięć.~~ Zrobione w §13.
 - Zapis w OM i zapis wyniku w rejestrze to dwie transakcje (komendy komentarzy otwierają własny `em.fork()`). Gdy serwer padnie pomiędzy nimi, komentarz w OM już jest, a rejestr i mapowanie ID się wycofają, więc ponowienie `create` zrobi duplikat. Do rozwiązania przez `transactionalEm` w komendach OM albo rezerwację `opId` przed zapisem.
 - Brak adaptera `customers.customer` (tylko odczyt) i uprawnień per adapter (na razie jedno uprawnienie na całą trasę).
 - Odczyt w adapterze nie odszyfrowuje pól. W tej lokalnej instancji szyfrowanie jest wyłączone (`TENANT_DATA_ENCRYPTION=no`), bo KMS nie działał od pierwszego startu i dane i tak były zapisywane jawnie.
 - `authorName` wychodzi `null`, bo konto demo nie ma ustawionego `name`.
+
+## 13. Moduł `mobile_sync`: pull i usunięcia (26.11.2026)
+
+**Nowe pliki:**
+
+| Plik | Co robi |
+|---|---|
+| `migrations/Migration20261126190000_mobile_sync_tombstones.ts` | tabela `mobile_sync_tombstones` (tenant, organizacja, typ, ID z OM, czas usunięcia) |
+| `subscribers/customers-comment-deleted.ts` | subscriber eventu `customers.comment.deleted`: zapisuje usunięcie, także zrobione w panelu OM |
+| `lib/tombstones.ts` | zapis usunięcia (używa go subscriber i `push` przy `delete`, na wypadek zgubionego eventu) |
+| `lib/pull.ts` | rdzeń `pull`: zmiany z adaptera + usunięcia z tabeli, scalone po `(czas, id)`, kursor `base64url("<czas>|<id>")`, tłumaczenie ID z OM na ID telefonu |
+| `api/pull/route.ts` | `GET /api/mobile_sync/pull?entityType=&since=&limit=`, uprawnienie `customers.activities.view` |
+| adapter `customerComment.ts` | nowa metoda `pullChanges`: komentarze zmienione po kursorze, rosnąco po `(updated_at, id)` |
+
+**Test na żywo** (`backend/scripts/mobile-sync-pull-check.mjs`):
+
+| # | Scenariusz | Wynik |
+|---|---|---|
+| 1 | pełny pull stronami po 2 | 4 strony, 7 rekordów, bez duplikatów, ostatnia strona `hasMore: false` |
+| 2 | pull od ostatniego kursora, nic się nie zmieniło | 0 rekordów, kursor bez zmian |
+| 3 | telefon tworzy komentarz (`push`), potem pull | 1 rekord z **ID nadanym przez telefon** |
+| 4 | telefon edytuje, potem pull | tylko nowy stan; wersja równa `newVersion` z odpowiedzi `push` |
+| 5 | komentarz dodany i **usunięty w panelu OM** (zwykłe API, nie `mobile_sync`) | pull pokazuje go, a potem tombstone z `deletedAt` |
+| 6 | telefon usuwa swój komentarz | tombstone z **ID telefonu** |
+| 7 | zły kursor / nieznany typ | `400 INVALID_CURSOR` / `400 UNKNOWN_ENTITY_TYPE` |
+
+Test `push` z §12 uruchomiony ponownie po zmianach: wyniki bez zmian.
+
+**Ograniczenia:**
+
+- Usunięcia sprzed włączenia modułu nie mają tombstone'ów. Telefon, który zsynchronizował się wcześniej, ich nie zobaczy (na produkcji: pełny pull przy pierwszym uruchomieniu nowej wersji).
+- Kursor oparty na czasie zakłada, że zapis z wcześniejszym `updated_at` nie zostanie zatwierdzony po zapisie z późniejszym. Przy długich transakcjach rekord mógłby zostać pominięty. Typowe rozwiązanie: cofać kursor o kilka sekund (duplikaty są nieszkodliwe, bo klient nadpisuje rekord).
+- `updated_at` nadaje aplikacja (zegar Node), a czas usunięcia baza (`clock_timestamp()`). Na jednym serwerze to bez znaczenia, przy kilku instancjach aplikacji warto ujednolicić źródło czasu.
+- Przywrócenie usuniętego rekordu (`create` po usunięciu) nie czyści tombstone'a.
+- Tombstone'y nie wygasają (brak czyszczenia starych wpisów).

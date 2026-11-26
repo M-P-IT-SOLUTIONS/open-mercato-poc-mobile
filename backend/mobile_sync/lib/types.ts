@@ -38,7 +38,17 @@ export interface MobileSyncAdapter {
   create(ctx: AdapterContext, payload: Record<string, unknown>): Promise<string>
   update(ctx: AdapterContext, serverId: string, payload: Record<string, unknown>): Promise<void>
   delete(ctx: AdapterContext, serverId: string): Promise<void>
+  /**
+   * Live records changed strictly after `after`, ordered by (ts, serverId) ascending.
+   * `ts` is a full-precision UTC timestamp string from Postgres (used for the cursor).
+   * Deletions are not returned here: the core reads them from mobile_sync_tombstones.
+   */
+  pullChanges(ctx: PullContext, after: PullPosition | null, limit: number): Promise<PullChange[]>
 }
+
+export type PullContext = { em: EntityManager; scope: SyncScope }
+export type PullPosition = { ts: string; id: string }
+export type PullChange = PullPosition & { record: WireRecord }
 
 export function toIsoVersion(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return null

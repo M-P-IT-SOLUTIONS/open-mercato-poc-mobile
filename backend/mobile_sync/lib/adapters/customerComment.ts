@@ -1,4 +1,4 @@
-import type { MobileSyncAdapter, AdapterContext, WireRecord } from '../types'
+import type { MobileSyncAdapter, AdapterContext, WireRecord, PullContext, PullPosition, PullChange } from '../types'
 import { toIsoVersion } from '../types'
 
 type CommentRow = {
@@ -7,6 +7,19 @@ type CommentRow = {
   body: string
   updated_at: Date | string
   author_name: string | null
+}
+
+function toWire(row: CommentRow): WireRecord {
+  const version = toIsoVersion(row.updated_at) as string
+  return {
+    id: row.id,
+    version,
+    updatedAt: version,
+    deletedAt: null,
+    customerId: row.entity_id,
+    body: row.body,
+    authorName: row.author_name,
+  }
 }
 
 /**
@@ -28,17 +41,28 @@ export const customerCommentAdapter: MobileSyncAdapter = {
       [serverId, ctx.scope.tenantId, ctx.scope.organizationId],
     )) as CommentRow[]
     const row = rows[0]
-    if (!row) return null
-    const version = toIsoVersion(row.updated_at) as string
-    return {
-      id: row.id,
-      version,
-      updatedAt: version,
-      deletedAt: null,
-      customerId: row.entity_id,
-      body: row.body,
-      authorName: row.author_name,
+    return row ? toWire(row) : null
+  },
+
+  async pullChanges(ctx: PullContext, after: PullPosition | null, limit: number): Promise<PullChange[]> {
+    const params: unknown[] = [ctx.scope.tenantId, ctx.scope.organizationId]
+    let afterSql = ''
+    if (after) {
+      afterSql = 'and (c.updated_at, c.id) > (?::timestamptz, ?::uuid)'
+      params.push(after.ts, after.id)
     }
+    params.push(limit)
+    const rows = (await ctx.em.execute(
+      `select c.id, c.entity_id, c.body, c.updated_at, u.name as author_name,
+              to_char(c.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ts
+         from customer_comments c
+         left join users u on u.id = c.author_user_id
+        where c.tenant_id = ? and c.organization_id = ? and c.deleted_at is null ${afterSql}
+        order by c.updated_at, c.id
+        limit ?`,
+      params,
+    )) as Array<CommentRow & { ts: string }>
+    return rows.map((row) => ({ ts: row.ts, id: row.id, record: toWire(row) }))
   },
 
   async create(ctx, payload) {

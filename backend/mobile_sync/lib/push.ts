@@ -6,6 +6,7 @@ import { isCrudHttpError } from '@open-mercato/shared/lib/crud/errors'
 import { getMobileSyncAdapter } from './registry'
 import type { AdapterContext, SyncScope, WireRecord } from './types'
 import { toIsoVersion } from './types'
+import { recordTombstone } from './tombstones'
 
 export const pushOperationSchema = z.object({
   opId: z.string().uuid(),
@@ -162,6 +163,8 @@ export async function processOperation(services: Services, op: PushOperation): P
           result = conflict(op, current, op.entityId)
         } else {
           await adapter.delete(ctx, serverId)
+          // The deleted-event subscriber records it too; this keeps pull correct even if the event is lost.
+          await recordTombstone(em, { ...scope, entityType: op.entityType, serverId })
           result = { opId: op.opId, status: 'applied', entityId: op.entityId }
         }
       }
