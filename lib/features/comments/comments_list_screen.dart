@@ -5,11 +5,11 @@ import '../../ui/formatting.dart';
 import '../debug/debug_screen.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_status_bar.dart';
-import 'note_edit_screen.dart';
-import 'notes_controller.dart';
+import 'comment_edit_screen.dart';
+import 'comments_controller.dart';
 
-class NotesListScreen extends StatelessWidget {
-  const NotesListScreen({super.key});
+class CommentsListScreen extends StatelessWidget {
+  const CommentsListScreen({super.key});
 
   Future<void> _sync(BuildContext context) async {
     final result = await context.read<SyncController>().syncNow();
@@ -18,12 +18,12 @@ class NotesListScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final controller = context.watch<NotesController>();
+    final controller = context.watch<CommentsController>();
     final syncing = context.select<SyncController, bool>((s) => s.isSyncing);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notatki klientów'),
+        title: const Text('Komentarze klientów'),
         actions: [
           IconButton(
             tooltip: 'Synchronizuj',
@@ -48,38 +48,39 @@ class NotesListScreen extends StatelessWidget {
               onRefresh: () => _sync(context),
               child: !controller.loaded
                   ? const Center(child: CircularProgressIndicator())
-                  : controller.notes.isEmpty
+                  : controller.comments.isEmpty
                   ? ListView(
                       children: const [
                         SizedBox(height: 120),
                         Center(
                           child: Text(
-                            'Brak notatek.\nPociągnij w dół, aby pobrać dane.',
+                            'Brak komentarzy.\nPociągnij w dół, aby pobrać dane.',
                             textAlign: TextAlign.center,
                           ),
                         ),
                       ],
                     )
                   : ListView.separated(
-                      itemCount: controller.notes.length,
+                      itemCount: controller.comments.length,
                       separatorBuilder: (_, _) => const Divider(height: 1),
                       itemBuilder: (context, i) {
-                        final note = controller.notes[i];
+                        final comment = controller.comments[i];
                         return ListTile(
                           title: Text(
-                            note.body,
+                            comment.body,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
                           subtitle: Text(
-                            '${note.isDeleted ? 'USUNIĘTA LOKALNIE · ' : ''}'
-                            '${note.customerName ?? 'Nieznany klient'} · '
-                            '${formatDateTime(note.localUpdatedAt)}',
+                            '${comment.isDeleted ? 'USUNIĘTY LOKALNIE · ' : ''}'
+                            '${comment.customerName ?? 'Nieznany klient'} · '
+                            '${formatDateTime(comment.localUpdatedAt)}',
                           ),
-                          trailing: SyncStatusIcon(note.syncStatus),
+                          trailing: SyncStatusIcon(comment.syncStatus),
                           onTap: () => Navigator.of(context).push(
                             MaterialPageRoute<void>(
-                              builder: (_) => NoteEditScreen(noteId: note.id),
+                              builder: (_) =>
+                                  CommentEditScreen(commentId: comment.id),
                             ),
                           ),
                         );
@@ -94,13 +95,13 @@ class NotesListScreen extends StatelessWidget {
             ? null
             : () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => NoteEditScreen(
+                  builder: (_) => CommentEditScreen(
                     initialCustomerId: controller.customerFilter,
                   ),
                 ),
               ),
         icon: const Icon(Icons.add),
-        label: const Text('Nowa notatka'),
+        label: const Text('Nowy komentarz'),
       ),
     );
   }
@@ -109,7 +110,7 @@ class NotesListScreen extends StatelessWidget {
 class _CustomerFilter extends StatelessWidget {
   const _CustomerFilter(this.controller);
 
-  final NotesController controller;
+  final CommentsController controller;
 
   @override
   Widget build(BuildContext context) {

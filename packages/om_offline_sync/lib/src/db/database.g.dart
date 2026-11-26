@@ -384,12 +384,12 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
   }
 }
 
-class $CustomerNotesTable extends CustomerNotes
-    with TableInfo<$CustomerNotesTable, CustomerNoteRow> {
+class $CustomerCommentsTable extends CustomerComments
+    with TableInfo<$CustomerCommentsTable, CustomerCommentRow> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
-  $CustomerNotesTable(this.attachedDatabase, [this._alias]);
+  $CustomerCommentsTable(this.attachedDatabase, [this._alias]);
   static const VerificationMeta _idMeta = const VerificationMeta('id');
   @override
   late final GeneratedColumn<String> id = GeneratedColumn<String>(
@@ -412,13 +412,16 @@ class $CustomerNotesTable extends CustomerNotes
   );
   @override
   late final GeneratedColumnWithTypeConverter<EntitySyncStatus, String>
-  syncStatus = GeneratedColumn<String>(
-    'sync_status',
-    aliasedName,
-    false,
-    type: DriftSqlType.string,
-    requiredDuringInsert: true,
-  ).withConverter<EntitySyncStatus>($CustomerNotesTable.$convertersyncStatus);
+  syncStatus =
+      GeneratedColumn<String>(
+        'sync_status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<EntitySyncStatus>(
+        $CustomerCommentsTable.$convertersyncStatus,
+      );
   static const VerificationMeta _isDeletedMeta = const VerificationMeta(
     'isDeleted',
   );
@@ -478,12 +481,12 @@ class $CustomerNotesTable extends CustomerNotes
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _authorNameMeta = const VerificationMeta(
-    'authorName',
+  static const VerificationMeta _authorUserIdMeta = const VerificationMeta(
+    'authorUserId',
   );
   @override
-  late final GeneratedColumn<String> authorName = GeneratedColumn<String>(
-    'author_name',
+  late final GeneratedColumn<String> authorUserId = GeneratedColumn<String>(
+    'author_user_id',
     aliasedName,
     true,
     type: DriftSqlType.string,
@@ -499,16 +502,16 @@ class $CustomerNotesTable extends CustomerNotes
     localUpdatedAt,
     customerId,
     body,
-    authorName,
+    authorUserId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
   String get actualTableName => $name;
-  static const String $name = 'customer_notes';
+  static const String $name = 'customer_comments';
   @override
   VerificationContext validateIntegrity(
-    Insertable<CustomerNoteRow> instance, {
+    Insertable<CustomerCommentRow> instance, {
     bool isInserting = false,
   }) {
     final context = VerificationContext();
@@ -569,10 +572,13 @@ class $CustomerNotesTable extends CustomerNotes
     } else if (isInserting) {
       context.missing(_bodyMeta);
     }
-    if (data.containsKey('author_name')) {
+    if (data.containsKey('author_user_id')) {
       context.handle(
-        _authorNameMeta,
-        authorName.isAcceptableOrUnknown(data['author_name']!, _authorNameMeta),
+        _authorUserIdMeta,
+        authorUserId.isAcceptableOrUnknown(
+          data['author_user_id']!,
+          _authorUserIdMeta,
+        ),
       );
     }
     return context;
@@ -581,9 +587,9 @@ class $CustomerNotesTable extends CustomerNotes
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  CustomerNoteRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+  CustomerCommentRow map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return CustomerNoteRow(
+    return CustomerCommentRow(
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}id'],
@@ -592,7 +598,7 @@ class $CustomerNotesTable extends CustomerNotes
         DriftSqlType.string,
         data['${effectivePrefix}server_version'],
       ),
-      syncStatus: $CustomerNotesTable.$convertersyncStatus.fromSql(
+      syncStatus: $CustomerCommentsTable.$convertersyncStatus.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
           data['${effectivePrefix}sync_status'],
@@ -618,16 +624,16 @@ class $CustomerNotesTable extends CustomerNotes
         DriftSqlType.string,
         data['${effectivePrefix}body'],
       )!,
-      authorName: attachedDatabase.typeMapping.read(
+      authorUserId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}author_name'],
+        data['${effectivePrefix}author_user_id'],
       ),
     );
   }
 
   @override
-  $CustomerNotesTable createAlias(String alias) {
-    return $CustomerNotesTable(attachedDatabase, alias);
+  $CustomerCommentsTable createAlias(String alias) {
+    return $CustomerCommentsTable(attachedDatabase, alias);
   }
 
   static JsonTypeConverter2<EntitySyncStatus, String, String>
@@ -636,7 +642,8 @@ class $CustomerNotesTable extends CustomerNotes
   );
 }
 
-class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
+class CustomerCommentRow extends DataClass
+    implements Insertable<CustomerCommentRow> {
   /// Client-generated UUID, identical to the id in Open Mercato.
   final String id;
 
@@ -650,8 +657,8 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
   final DateTime localUpdatedAt;
   final String customerId;
   final String body;
-  final String? authorName;
-  const CustomerNoteRow({
+  final String? authorUserId;
+  const CustomerCommentRow({
     required this.id,
     this.serverVersion,
     required this.syncStatus,
@@ -660,7 +667,7 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
     required this.localUpdatedAt,
     required this.customerId,
     required this.body,
-    this.authorName,
+    this.authorUserId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -671,7 +678,7 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
     }
     {
       map['sync_status'] = Variable<String>(
-        $CustomerNotesTable.$convertersyncStatus.toSql(syncStatus),
+        $CustomerCommentsTable.$convertersyncStatus.toSql(syncStatus),
       );
     }
     map['is_deleted'] = Variable<bool>(isDeleted);
@@ -681,14 +688,14 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
     map['local_updated_at'] = Variable<DateTime>(localUpdatedAt);
     map['customer_id'] = Variable<String>(customerId);
     map['body'] = Variable<String>(body);
-    if (!nullToAbsent || authorName != null) {
-      map['author_name'] = Variable<String>(authorName);
+    if (!nullToAbsent || authorUserId != null) {
+      map['author_user_id'] = Variable<String>(authorUserId);
     }
     return map;
   }
 
-  CustomerNotesCompanion toCompanion(bool nullToAbsent) {
-    return CustomerNotesCompanion(
+  CustomerCommentsCompanion toCompanion(bool nullToAbsent) {
+    return CustomerCommentsCompanion(
       id: Value(id),
       serverVersion: serverVersion == null && nullToAbsent
           ? const Value.absent()
@@ -701,21 +708,21 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
       localUpdatedAt: Value(localUpdatedAt),
       customerId: Value(customerId),
       body: Value(body),
-      authorName: authorName == null && nullToAbsent
+      authorUserId: authorUserId == null && nullToAbsent
           ? const Value.absent()
-          : Value(authorName),
+          : Value(authorUserId),
     );
   }
 
-  factory CustomerNoteRow.fromJson(
+  factory CustomerCommentRow.fromJson(
     Map<String, dynamic> json, {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return CustomerNoteRow(
+    return CustomerCommentRow(
       id: serializer.fromJson<String>(json['id']),
       serverVersion: serializer.fromJson<String?>(json['serverVersion']),
-      syncStatus: $CustomerNotesTable.$convertersyncStatus.fromJson(
+      syncStatus: $CustomerCommentsTable.$convertersyncStatus.fromJson(
         serializer.fromJson<String>(json['syncStatus']),
       ),
       isDeleted: serializer.fromJson<bool>(json['isDeleted']),
@@ -723,7 +730,7 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
       localUpdatedAt: serializer.fromJson<DateTime>(json['localUpdatedAt']),
       customerId: serializer.fromJson<String>(json['customerId']),
       body: serializer.fromJson<String>(json['body']),
-      authorName: serializer.fromJson<String?>(json['authorName']),
+      authorUserId: serializer.fromJson<String?>(json['authorUserId']),
     );
   }
   @override
@@ -733,18 +740,18 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
       'id': serializer.toJson<String>(id),
       'serverVersion': serializer.toJson<String?>(serverVersion),
       'syncStatus': serializer.toJson<String>(
-        $CustomerNotesTable.$convertersyncStatus.toJson(syncStatus),
+        $CustomerCommentsTable.$convertersyncStatus.toJson(syncStatus),
       ),
       'isDeleted': serializer.toJson<bool>(isDeleted),
       'serverUpdatedAt': serializer.toJson<DateTime?>(serverUpdatedAt),
       'localUpdatedAt': serializer.toJson<DateTime>(localUpdatedAt),
       'customerId': serializer.toJson<String>(customerId),
       'body': serializer.toJson<String>(body),
-      'authorName': serializer.toJson<String?>(authorName),
+      'authorUserId': serializer.toJson<String?>(authorUserId),
     };
   }
 
-  CustomerNoteRow copyWith({
+  CustomerCommentRow copyWith({
     String? id,
     Value<String?> serverVersion = const Value.absent(),
     EntitySyncStatus? syncStatus,
@@ -753,8 +760,8 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
     DateTime? localUpdatedAt,
     String? customerId,
     String? body,
-    Value<String?> authorName = const Value.absent(),
-  }) => CustomerNoteRow(
+    Value<String?> authorUserId = const Value.absent(),
+  }) => CustomerCommentRow(
     id: id ?? this.id,
     serverVersion: serverVersion.present
         ? serverVersion.value
@@ -767,10 +774,10 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
     localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
     customerId: customerId ?? this.customerId,
     body: body ?? this.body,
-    authorName: authorName.present ? authorName.value : this.authorName,
+    authorUserId: authorUserId.present ? authorUserId.value : this.authorUserId,
   );
-  CustomerNoteRow copyWithCompanion(CustomerNotesCompanion data) {
-    return CustomerNoteRow(
+  CustomerCommentRow copyWithCompanion(CustomerCommentsCompanion data) {
+    return CustomerCommentRow(
       id: data.id.present ? data.id.value : this.id,
       serverVersion: data.serverVersion.present
           ? data.serverVersion.value
@@ -789,15 +796,15 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
           ? data.customerId.value
           : this.customerId,
       body: data.body.present ? data.body.value : this.body,
-      authorName: data.authorName.present
-          ? data.authorName.value
-          : this.authorName,
+      authorUserId: data.authorUserId.present
+          ? data.authorUserId.value
+          : this.authorUserId,
     );
   }
 
   @override
   String toString() {
-    return (StringBuffer('CustomerNoteRow(')
+    return (StringBuffer('CustomerCommentRow(')
           ..write('id: $id, ')
           ..write('serverVersion: $serverVersion, ')
           ..write('syncStatus: $syncStatus, ')
@@ -806,7 +813,7 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('customerId: $customerId, ')
           ..write('body: $body, ')
-          ..write('authorName: $authorName')
+          ..write('authorUserId: $authorUserId')
           ..write(')'))
         .toString();
   }
@@ -821,12 +828,12 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
     localUpdatedAt,
     customerId,
     body,
-    authorName,
+    authorUserId,
   );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is CustomerNoteRow &&
+      (other is CustomerCommentRow &&
           other.id == this.id &&
           other.serverVersion == this.serverVersion &&
           other.syncStatus == this.syncStatus &&
@@ -835,10 +842,10 @@ class CustomerNoteRow extends DataClass implements Insertable<CustomerNoteRow> {
           other.localUpdatedAt == this.localUpdatedAt &&
           other.customerId == this.customerId &&
           other.body == this.body &&
-          other.authorName == this.authorName);
+          other.authorUserId == this.authorUserId);
 }
 
-class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
+class CustomerCommentsCompanion extends UpdateCompanion<CustomerCommentRow> {
   final Value<String> id;
   final Value<String?> serverVersion;
   final Value<EntitySyncStatus> syncStatus;
@@ -847,9 +854,9 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
   final Value<DateTime> localUpdatedAt;
   final Value<String> customerId;
   final Value<String> body;
-  final Value<String?> authorName;
+  final Value<String?> authorUserId;
   final Value<int> rowid;
-  const CustomerNotesCompanion({
+  const CustomerCommentsCompanion({
     this.id = const Value.absent(),
     this.serverVersion = const Value.absent(),
     this.syncStatus = const Value.absent(),
@@ -858,10 +865,10 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
     this.localUpdatedAt = const Value.absent(),
     this.customerId = const Value.absent(),
     this.body = const Value.absent(),
-    this.authorName = const Value.absent(),
+    this.authorUserId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
-  CustomerNotesCompanion.insert({
+  CustomerCommentsCompanion.insert({
     required String id,
     this.serverVersion = const Value.absent(),
     required EntitySyncStatus syncStatus,
@@ -870,14 +877,14 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
     required DateTime localUpdatedAt,
     required String customerId,
     required String body,
-    this.authorName = const Value.absent(),
+    this.authorUserId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        syncStatus = Value(syncStatus),
        localUpdatedAt = Value(localUpdatedAt),
        customerId = Value(customerId),
        body = Value(body);
-  static Insertable<CustomerNoteRow> custom({
+  static Insertable<CustomerCommentRow> custom({
     Expression<String>? id,
     Expression<String>? serverVersion,
     Expression<String>? syncStatus,
@@ -886,7 +893,7 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
     Expression<DateTime>? localUpdatedAt,
     Expression<String>? customerId,
     Expression<String>? body,
-    Expression<String>? authorName,
+    Expression<String>? authorUserId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -898,12 +905,12 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
       if (localUpdatedAt != null) 'local_updated_at': localUpdatedAt,
       if (customerId != null) 'customer_id': customerId,
       if (body != null) 'body': body,
-      if (authorName != null) 'author_name': authorName,
+      if (authorUserId != null) 'author_user_id': authorUserId,
       if (rowid != null) 'rowid': rowid,
     });
   }
 
-  CustomerNotesCompanion copyWith({
+  CustomerCommentsCompanion copyWith({
     Value<String>? id,
     Value<String?>? serverVersion,
     Value<EntitySyncStatus>? syncStatus,
@@ -912,10 +919,10 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
     Value<DateTime>? localUpdatedAt,
     Value<String>? customerId,
     Value<String>? body,
-    Value<String?>? authorName,
+    Value<String?>? authorUserId,
     Value<int>? rowid,
   }) {
-    return CustomerNotesCompanion(
+    return CustomerCommentsCompanion(
       id: id ?? this.id,
       serverVersion: serverVersion ?? this.serverVersion,
       syncStatus: syncStatus ?? this.syncStatus,
@@ -924,7 +931,7 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
       localUpdatedAt: localUpdatedAt ?? this.localUpdatedAt,
       customerId: customerId ?? this.customerId,
       body: body ?? this.body,
-      authorName: authorName ?? this.authorName,
+      authorUserId: authorUserId ?? this.authorUserId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -940,7 +947,7 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
     }
     if (syncStatus.present) {
       map['sync_status'] = Variable<String>(
-        $CustomerNotesTable.$convertersyncStatus.toSql(syncStatus.value),
+        $CustomerCommentsTable.$convertersyncStatus.toSql(syncStatus.value),
       );
     }
     if (isDeleted.present) {
@@ -958,8 +965,8 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
     if (body.present) {
       map['body'] = Variable<String>(body.value);
     }
-    if (authorName.present) {
-      map['author_name'] = Variable<String>(authorName.value);
+    if (authorUserId.present) {
+      map['author_user_id'] = Variable<String>(authorUserId.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -969,7 +976,7 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
 
   @override
   String toString() {
-    return (StringBuffer('CustomerNotesCompanion(')
+    return (StringBuffer('CustomerCommentsCompanion(')
           ..write('id: $id, ')
           ..write('serverVersion: $serverVersion, ')
           ..write('syncStatus: $syncStatus, ')
@@ -978,7 +985,7 @@ class CustomerNotesCompanion extends UpdateCompanion<CustomerNoteRow> {
           ..write('localUpdatedAt: $localUpdatedAt, ')
           ..write('customerId: $customerId, ')
           ..write('body: $body, ')
-          ..write('authorName: $authorName, ')
+          ..write('authorUserId: $authorUserId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2802,15 +2809,17 @@ abstract class _$OfflineDatabase extends GeneratedDatabase {
   _$OfflineDatabase(QueryExecutor e) : super(e);
   $OfflineDatabaseManager get managers => $OfflineDatabaseManager(this);
   late final $CustomersTable customers = $CustomersTable(this);
-  late final $CustomerNotesTable customerNotes = $CustomerNotesTable(this);
+  late final $CustomerCommentsTable customerComments = $CustomerCommentsTable(
+    this,
+  );
   late final $OutboxOperationsTable outboxOperations = $OutboxOperationsTable(
     this,
   );
   late final $SyncConflictsTable syncConflicts = $SyncConflictsTable(this);
   late final $SyncCursorsTable syncCursors = $SyncCursorsTable(this);
-  late final Index idxCustomerNotesCustomer = Index(
-    'idx_customer_notes_customer',
-    'CREATE INDEX idx_customer_notes_customer ON customer_notes (customer_id)',
+  late final Index idxCustomerCommentsCustomer = Index(
+    'idx_customer_comments_customer',
+    'CREATE INDEX idx_customer_comments_customer ON customer_comments (customer_id)',
   );
   late final Index idxOutboxEntity = Index(
     'idx_outbox_entity',
@@ -2830,11 +2839,11 @@ abstract class _$OfflineDatabase extends GeneratedDatabase {
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     customers,
-    customerNotes,
+    customerComments,
     outboxOperations,
     syncConflicts,
     syncCursors,
-    idxCustomerNotesCustomer,
+    idxCustomerCommentsCustomer,
     idxOutboxEntity,
     idxOutboxStatus,
     idxConflictsEntity,
@@ -3056,8 +3065,8 @@ typedef $$CustomersTableProcessedTableManager =
       CustomerRow,
       PrefetchHooks Function()
     >;
-typedef $$CustomerNotesTableCreateCompanionBuilder =
-    CustomerNotesCompanion Function({
+typedef $$CustomerCommentsTableCreateCompanionBuilder =
+    CustomerCommentsCompanion Function({
       required String id,
       Value<String?> serverVersion,
       required EntitySyncStatus syncStatus,
@@ -3066,11 +3075,11 @@ typedef $$CustomerNotesTableCreateCompanionBuilder =
       required DateTime localUpdatedAt,
       required String customerId,
       required String body,
-      Value<String?> authorName,
+      Value<String?> authorUserId,
       Value<int> rowid,
     });
-typedef $$CustomerNotesTableUpdateCompanionBuilder =
-    CustomerNotesCompanion Function({
+typedef $$CustomerCommentsTableUpdateCompanionBuilder =
+    CustomerCommentsCompanion Function({
       Value<String> id,
       Value<String?> serverVersion,
       Value<EntitySyncStatus> syncStatus,
@@ -3079,13 +3088,13 @@ typedef $$CustomerNotesTableUpdateCompanionBuilder =
       Value<DateTime> localUpdatedAt,
       Value<String> customerId,
       Value<String> body,
-      Value<String?> authorName,
+      Value<String?> authorUserId,
       Value<int> rowid,
     });
 
-class $$CustomerNotesTableFilterComposer
-    extends Composer<_$OfflineDatabase, $CustomerNotesTable> {
-  $$CustomerNotesTableFilterComposer({
+class $$CustomerCommentsTableFilterComposer
+    extends Composer<_$OfflineDatabase, $CustomerCommentsTable> {
+  $$CustomerCommentsTableFilterComposer({
     required super.$db,
     required super.$table,
     super.joinBuilder,
@@ -3133,15 +3142,15 @@ class $$CustomerNotesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get authorName => $composableBuilder(
-    column: $table.authorName,
+  ColumnFilters<String> get authorUserId => $composableBuilder(
+    column: $table.authorUserId,
     builder: (column) => ColumnFilters(column),
   );
 }
 
-class $$CustomerNotesTableOrderingComposer
-    extends Composer<_$OfflineDatabase, $CustomerNotesTable> {
-  $$CustomerNotesTableOrderingComposer({
+class $$CustomerCommentsTableOrderingComposer
+    extends Composer<_$OfflineDatabase, $CustomerCommentsTable> {
+  $$CustomerCommentsTableOrderingComposer({
     required super.$db,
     required super.$table,
     super.joinBuilder,
@@ -3188,15 +3197,15 @@ class $$CustomerNotesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get authorName => $composableBuilder(
-    column: $table.authorName,
+  ColumnOrderings<String> get authorUserId => $composableBuilder(
+    column: $table.authorUserId,
     builder: (column) => ColumnOrderings(column),
   );
 }
 
-class $$CustomerNotesTableAnnotationComposer
-    extends Composer<_$OfflineDatabase, $CustomerNotesTable> {
-  $$CustomerNotesTableAnnotationComposer({
+class $$CustomerCommentsTableAnnotationComposer
+    extends Composer<_$OfflineDatabase, $CustomerCommentsTable> {
+  $$CustomerCommentsTableAnnotationComposer({
     required super.$db,
     required super.$table,
     super.joinBuilder,
@@ -3238,47 +3247,47 @@ class $$CustomerNotesTableAnnotationComposer
   GeneratedColumn<String> get body =>
       $composableBuilder(column: $table.body, builder: (column) => column);
 
-  GeneratedColumn<String> get authorName => $composableBuilder(
-    column: $table.authorName,
+  GeneratedColumn<String> get authorUserId => $composableBuilder(
+    column: $table.authorUserId,
     builder: (column) => column,
   );
 }
 
-class $$CustomerNotesTableTableManager
+class $$CustomerCommentsTableTableManager
     extends
         RootTableManager<
           _$OfflineDatabase,
-          $CustomerNotesTable,
-          CustomerNoteRow,
-          $$CustomerNotesTableFilterComposer,
-          $$CustomerNotesTableOrderingComposer,
-          $$CustomerNotesTableAnnotationComposer,
-          $$CustomerNotesTableCreateCompanionBuilder,
-          $$CustomerNotesTableUpdateCompanionBuilder,
+          $CustomerCommentsTable,
+          CustomerCommentRow,
+          $$CustomerCommentsTableFilterComposer,
+          $$CustomerCommentsTableOrderingComposer,
+          $$CustomerCommentsTableAnnotationComposer,
+          $$CustomerCommentsTableCreateCompanionBuilder,
+          $$CustomerCommentsTableUpdateCompanionBuilder,
           (
-            CustomerNoteRow,
+            CustomerCommentRow,
             BaseReferences<
               _$OfflineDatabase,
-              $CustomerNotesTable,
-              CustomerNoteRow
+              $CustomerCommentsTable,
+              CustomerCommentRow
             >,
           ),
-          CustomerNoteRow,
+          CustomerCommentRow,
           PrefetchHooks Function()
         > {
-  $$CustomerNotesTableTableManager(
+  $$CustomerCommentsTableTableManager(
     _$OfflineDatabase db,
-    $CustomerNotesTable table,
+    $CustomerCommentsTable table,
   ) : super(
         TableManagerState(
           db: db,
           table: table,
           createFilteringComposer: () =>
-              $$CustomerNotesTableFilterComposer($db: db, $table: table),
+              $$CustomerCommentsTableFilterComposer($db: db, $table: table),
           createOrderingComposer: () =>
-              $$CustomerNotesTableOrderingComposer($db: db, $table: table),
+              $$CustomerCommentsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
-              $$CustomerNotesTableAnnotationComposer($db: db, $table: table),
+              $$CustomerCommentsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
@@ -3289,9 +3298,9 @@ class $$CustomerNotesTableTableManager
                 Value<DateTime> localUpdatedAt = const Value.absent(),
                 Value<String> customerId = const Value.absent(),
                 Value<String> body = const Value.absent(),
-                Value<String?> authorName = const Value.absent(),
+                Value<String?> authorUserId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
-              }) => CustomerNotesCompanion(
+              }) => CustomerCommentsCompanion(
                 id: id,
                 serverVersion: serverVersion,
                 syncStatus: syncStatus,
@@ -3300,7 +3309,7 @@ class $$CustomerNotesTableTableManager
                 localUpdatedAt: localUpdatedAt,
                 customerId: customerId,
                 body: body,
-                authorName: authorName,
+                authorUserId: authorUserId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3313,9 +3322,9 @@ class $$CustomerNotesTableTableManager
                 required DateTime localUpdatedAt,
                 required String customerId,
                 required String body,
-                Value<String?> authorName = const Value.absent(),
+                Value<String?> authorUserId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
-              }) => CustomerNotesCompanion.insert(
+              }) => CustomerCommentsCompanion.insert(
                 id: id,
                 serverVersion: serverVersion,
                 syncStatus: syncStatus,
@@ -3324,17 +3333,19 @@ class $$CustomerNotesTableTableManager
                 localUpdatedAt: localUpdatedAt,
                 customerId: customerId,
                 body: body,
-                authorName: authorName,
+                authorUserId: authorUserId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable<$CustomerNotesTable, CustomerNoteRow>(table),
+                  e.readTable<$CustomerCommentsTable, CustomerCommentRow>(
+                    table,
+                  ),
                   BaseReferences<
                     _$OfflineDatabase,
-                    $CustomerNotesTable,
-                    CustomerNoteRow
+                    $CustomerCommentsTable,
+                    CustomerCommentRow
                   >(db, table, e),
                 ),
               )
@@ -3344,21 +3355,25 @@ class $$CustomerNotesTableTableManager
       );
 }
 
-typedef $$CustomerNotesTableProcessedTableManager =
+typedef $$CustomerCommentsTableProcessedTableManager =
     ProcessedTableManager<
       _$OfflineDatabase,
-      $CustomerNotesTable,
-      CustomerNoteRow,
-      $$CustomerNotesTableFilterComposer,
-      $$CustomerNotesTableOrderingComposer,
-      $$CustomerNotesTableAnnotationComposer,
-      $$CustomerNotesTableCreateCompanionBuilder,
-      $$CustomerNotesTableUpdateCompanionBuilder,
+      $CustomerCommentsTable,
+      CustomerCommentRow,
+      $$CustomerCommentsTableFilterComposer,
+      $$CustomerCommentsTableOrderingComposer,
+      $$CustomerCommentsTableAnnotationComposer,
+      $$CustomerCommentsTableCreateCompanionBuilder,
+      $$CustomerCommentsTableUpdateCompanionBuilder,
       (
-        CustomerNoteRow,
-        BaseReferences<_$OfflineDatabase, $CustomerNotesTable, CustomerNoteRow>,
+        CustomerCommentRow,
+        BaseReferences<
+          _$OfflineDatabase,
+          $CustomerCommentsTable,
+          CustomerCommentRow
+        >,
       ),
-      CustomerNoteRow,
+      CustomerCommentRow,
       PrefetchHooks Function()
     >;
 typedef $$OutboxOperationsTableCreateCompanionBuilder =
@@ -4301,8 +4316,8 @@ class $OfflineDatabaseManager {
   $OfflineDatabaseManager(this._db);
   $$CustomersTableTableManager get customers =>
       $$CustomersTableTableManager(_db, _db.customers);
-  $$CustomerNotesTableTableManager get customerNotes =>
-      $$CustomerNotesTableTableManager(_db, _db.customerNotes);
+  $$CustomerCommentsTableTableManager get customerComments =>
+      $$CustomerCommentsTableTableManager(_db, _db.customerComments);
   $$OutboxOperationsTableTableManager get outboxOperations =>
       $$OutboxOperationsTableTableManager(_db, _db.outboxOperations);
   $$SyncConflictsTableTableManager get syncConflicts =>

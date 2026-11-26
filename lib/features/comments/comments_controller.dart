@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:om_offline_sync/om_offline_sync.dart';
 
-/// Notes list state (reads only from the local database).
-class NotesController extends ChangeNotifier {
-  NotesController({
-    required CustomerNotesRepository notes,
+/// Comments list state (reads only from the local database).
+class CommentsController extends ChangeNotifier {
+  CommentsController({
+    required CustomerCommentsRepository comments,
     required CustomersRepository customers,
-  }) : _notesRepo = notes {
+  }) : _commentsRepo = comments {
     _customersSub = customers.watchAll().listen((c) {
       _customers = c;
       notifyListeners();
@@ -16,16 +16,16 @@ class NotesController extends ChangeNotifier {
     _listen();
   }
 
-  final CustomerNotesRepository _notesRepo;
-  StreamSubscription<List<CustomerNote>>? _notesSub;
+  final CustomerCommentsRepository _commentsRepo;
+  StreamSubscription<List<CustomerComment>>? _commentsSub;
   StreamSubscription<List<CustomerRow>>? _customersSub;
 
-  List<CustomerNote> _notes = const [];
+  List<CustomerComment> _comments = const [];
   List<CustomerRow> _customers = const [];
   String? _customerFilter;
   bool _loaded = false;
 
-  List<CustomerNote> get notes => _notes;
+  List<CustomerComment> get comments => _comments;
   List<CustomerRow> get customers => _customers;
   String? get customerFilter => _customerFilter;
   bool get loaded => _loaded;
@@ -38,9 +38,11 @@ class NotesController extends ChangeNotifier {
   }
 
   void _listen() {
-    _notesSub?.cancel();
-    _notesSub = _notesRepo.watchAll(customerId: _customerFilter).listen((n) {
-      _notes = n;
+    _commentsSub?.cancel();
+    _commentsSub = _commentsRepo.watchAll(customerId: _customerFilter).listen((
+      n,
+    ) {
+      _comments = n;
       _loaded = true;
       notifyListeners();
     });
@@ -48,7 +50,7 @@ class NotesController extends ChangeNotifier {
 
   @override
   void dispose() {
-    _notesSub?.cancel();
+    _commentsSub?.cancel();
     _customersSub?.cancel();
     super.dispose();
   }

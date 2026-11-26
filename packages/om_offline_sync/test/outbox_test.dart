@@ -13,7 +13,7 @@ void main() {
     time = TestTime();
     server = seededServer(time);
     device = Device(server, time);
-    await device.sync(); // initial pull: note-1 is synced with version 1
+    await device.sync(); // initial pull: comment-1 is synced with version 1
   });
 
   tearDown(() => device.close());
@@ -23,12 +23,12 @@ void main() {
       'create stores row and outbox operation, UI sees it at once',
       () async {
         device.goOffline();
-        final id = await device.notes.create(
+        final id = await device.comments.create(
           customerId: acmeId,
           body: 'Offline',
         );
 
-        final visible = await device.notes.watchAll().first;
+        final visible = await device.comments.watchAll().first;
         expect(visible.map((n) => n.body), contains('Offline'));
 
         final row = await device.row(id);
@@ -46,16 +46,16 @@ void main() {
     );
 
     test('row write and outbox entry are atomic (rollback together)', () async {
-      final id = await device.notes.create(customerId: acmeId, body: 'v1');
+      final id = await device.comments.create(customerId: acmeId, body: 'v1');
       await expectLater(
         device.db.transaction(() async {
-          await (device.db.update(device.db.customerNotes)
+          await (device.db.update(device.db.customerComments)
                 ..where((n) => n.id.equals(id)))
-              .write(const CustomerNotesCompanion(body: Value('changed')));
+              .write(const CustomerCommentsCompanion(body: Value('changed')));
           // Invalid: the entity already exists -> enqueue throws.
           await device.outbox.enqueue(
             opType: OpType.create,
-            entityType: customerNoteEntityType,
+            entityType: customerCommentEntityType,
             entityId: id,
             payload: const {},
             baseVersion: null,
@@ -70,8 +70,8 @@ void main() {
 
   group('coalescing of never-sent operations', () {
     test('create + update -> single create with latest data', () async {
-      final id = await device.notes.create(customerId: acmeId, body: 'a');
-      await device.notes.updateBody(id, 'b');
+      final id = await device.comments.create(customerId: acmeId, body: 'a');
+      await device.comments.updateBody(id, 'b');
       final ops = await device.unsettled(id);
       expect(ops, hasLength(1));
       expect(ops.single.opType, OpType.create);
@@ -79,16 +79,16 @@ void main() {
     });
 
     test('create + delete -> nothing to send, row removed', () async {
-      final id = await device.notes.create(customerId: acmeId, body: 'a');
-      await device.notes.delete(id);
+      final id = await device.comments.create(customerId: acmeId, body: 'a');
+      await device.comments.delete(id);
       expect(await device.unsettled(id), isEmpty);
       expect(await device.row(id), isNull);
     });
 
     test('update + update -> single update keeping the first base', () async {
-      await device.notes.updateBody(seededNoteId, 'x');
-      await device.notes.updateBody(seededNoteId, 'y');
-      final ops = await device.unsettled(seededNoteId);
+      await device.comments.updateBody(seededCommentId, 'x');
+      await device.comments.updateBody(seededCommentId, 'y');
+      final ops = await device.unsettled(seededCommentId);
       expect(ops, hasLength(1));
       expect(ops.single.opType, OpType.update);
       expect(ops.single.baseVersion, '1');
@@ -96,23 +96,23 @@ void main() {
     });
 
     test('update + delete -> single delete, row hidden as tombstone', () async {
-      await device.notes.updateBody(seededNoteId, 'x');
-      await device.notes.delete(seededNoteId);
-      final ops = await device.unsettled(seededNoteId);
+      await device.comments.updateBody(seededCommentId, 'x');
+      await device.comments.delete(seededCommentId);
+      final ops = await device.unsettled(seededCommentId);
       expect(ops, hasLength(1));
       expect(ops.single.opType, OpType.delete);
       expect(ops.single.baseVersion, '1');
-      expect((await device.row(seededNoteId))!.isDeleted, isTrue);
-      final visible = await device.notes.watchAll().first;
-      expect(visible.where((n) => n.id == seededNoteId), isEmpty);
+      expect((await device.row(seededCommentId))!.isDeleted, isTrue);
+      final visible = await device.comments.watchAll().first;
+      expect(visible.where((n) => n.id == seededCommentId), isEmpty);
     });
 
     test('operation that was already sent is NOT coalesced', () async {
       device.goOffline();
-      await device.notes.updateBody(seededNoteId, 'x');
+      await device.comments.updateBody(seededCommentId, 'x');
       await device.sync(); // attempt 1 fails -> server might have applied it
-      await device.notes.updateBody(seededNoteId, 'y');
-      final ops = await device.unsettled(seededNoteId);
+      await device.comments.updateBody(seededCommentId, 'y');
+      final ops = await device.unsettled(seededCommentId);
       expect(ops, hasLength(2));
       expect(ops.first.attempts, 1);
       expect(ops.last.payload, {'body': 'y'});

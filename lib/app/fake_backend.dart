@@ -5,6 +5,10 @@ import 'dart:io';
 import 'package:om_offline_sync/om_offline_sync.dart';
 import 'package:path_provider/path_provider.dart';
 
+/// OM user ids (`author_user_id`) used in demo data.
+const officeUserId = '7d0c5f4e-0000-4000-8000-00000000b001';
+const deviceBUserId = '7d0c5f4e-0000-4000-8000-00000000b002';
+
 /// Demo data for the fake backend.
 void seedDemoData(FakeOpenMercatoServer server) {
   const customers = {
@@ -20,20 +24,20 @@ void seedDemoData(FakeOpenMercatoServer server) {
     });
   });
   final ids = customers.keys.toList();
-  final notes = [
+  final comments = [
     (ids[0], 'Klient zainteresowany rozszerzeniem umowy serwisowej.'),
     (ids[0], 'Wizyta w magazynie — do sprawdzenia stan regałów.'),
     (ids[1], 'Prosi o kontakt telefoniczny po 15:00.'),
     (ids[2], 'Zamówienie próbne zrealizowane, czekamy na feedback.'),
   ];
-  for (var i = 0; i < notes.length; i++) {
+  for (var i = 0; i < comments.length; i++) {
     server.upsertExternal(
-      customerNoteEntityType,
+      customerCommentEntityType,
       'b7e3d5c1-0000-4000-8000-00000000000${i + 1}',
       {
-        'customerId': notes[i].$1,
-        'body': notes[i].$2,
-        'authorName': 'Biuro handlowe',
+        'customerId': comments[i].$1,
+        'body': comments[i].$2,
+        CustomerCommentFields.authorUserId: officeUserId,
       },
     );
   }
@@ -51,7 +55,7 @@ class FakeBackendPersistence {
   static Future<FakeBackendPersistence> open() async {
     final dir = await getApplicationSupportDirectory();
     final file = File(
-      '${dir.path}${Platform.pathSeparator}fake_open_mercato.json',
+      '${dir.path}${Platform.pathSeparator}fake_open_mercato_v2.json',
     );
     final server = FakeOpenMercatoServer();
     if (await file.exists()) {

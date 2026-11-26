@@ -20,6 +20,7 @@ Fake serwer to wykonywalna specyfikacja zachowania backendu. Testy w `packages/o
 | Konflikty | Optymistyczna kontrola współbieżności: `baseVersion` ≠ bieżąca wersja daje `status: conflict` z aktualnym stanem serwera. **Bez last-write-wins.** |
 | Walidacja | Serwer jest źródłem prawdy (Command Pattern / walidatory OM). Błąd walidacji jednej operacji daje `status: rejected` tylko dla niej, a reszta paczki jest przetwarzana. |
 | Zapisy | Wyłącznie przez mechanizmy OM (komendy, walidacja, eventy). Żadnych bezpośrednich zapisów do tabel core. |
+| Pola nadawane przez serwer | Np. autor komentarza (`authorUserId` = OM `author_user_id`) pochodzi z uwierzytelnionego użytkownika. Klient go nie wysyła, a wartości przysłane przez klienta serwer ignoruje. |
 | Daty | ISO-8601 UTC. |
 
 ## 2. Typy encji
@@ -27,15 +28,17 @@ Fake serwer to wykonywalna specyfikacja zachowania backendu. Testy w `packages/o
 | `entityType` | Kierunek | Pola biznesowe (wire) | Encja w OM |
 |---|---|---|---|
 | `customers.customer` | tylko pull | `displayName`, `kind` (`person`/`company`) | `CustomerEntity` (`customer_entities`) |
-| `customers.comment` | push + pull | `customerId`, `body`, `authorName` (tylko odczyt) | `CustomerComment` (`customer_comments`) |
+| `customers.comment` | push + pull | zapis: `customerId`, `body`; tylko odczyt: `authorUserId` | `CustomerComment` (`customer_comments`) |
 
-- „Notatka klienta” w OM to **komentarz** na osi czasu klienta (`CustomerComment`). Encji „note” w OM nie ma.
+`customers.comment` odpowiada encji OM `CustomerComment` (to, co w UI nazywaliśmy „notatką”; encji „note” w OM nie ma).
+
 - `customerId` na drucie = `entityId` w OM (klient: osoba albo firma).
 - `body`: wymagane, 1–8000 znaków (walidacja OM).
-- `authorName`: OM przechowuje tylko `author_user_id`. Nazwę dokleja moduł `mobile_sync` w `pull` i w `record` odpowiedzi `push`. Klient jej nie wysyła; serwer ignoruje ją w payloadzie. Autorem nowej notatki jest zalogowany użytkownik.
+- `authorUserId` = OM `author_user_id`: nadaje je komenda OM z tokenu, a po stronie klienta jest `null`, dopóki komentarz nie zostanie potwierdzony. Klient go nie wysyła; serwer ignoruje je w payloadzie. Innego pola autora (np. nazwy) nie ma (ADR-0017). Tak samo OM przechowuje autora i tak zwraca go jego własne `POST /api/customers/comments`.
+- `customers.customer` jest w OM usuwany miękko (`deleted_at`), więc usunięcia klientów idą w `pull` jako rekordy z `deletedAt`.
 - Poza zakresem PoC (OM je ma, klient pomija): `dealId`, `appearanceIcon`, `appearanceColor`.
 
-**Zmiana po stronie klienta:** stała `customerNoteEntityType` w `packages/om_offline_sync/lib/src/entities/customer_notes.dart` ma dziś wartość `'customers.note'` i trzeba ją zmienić na `'customers.comment'`. Pozostałe mapowanie siedzi w handlerach encji (`CustomerNotesHandler`, `CustomersHandler`).
+**Nazwy pól na wire (pytanie 7):** camelCase (`customerId`, `authorUserId`), spójnie z resztą kontraktu i z wejściem komend OM (zod w OM przyjmuje camelCase, np. `entityId`, `authorUserId`). snake_case (`entity_id`) zwracają tylko listy OM. Klient na drucie widzi `customerId`, a nie OM-owe `entityId`, bo `entityId` w kopercie operacji to ID rekordu. Tłumaczenie robi adapter w module `mobile_sync`. Po stronie klienta mapowanie siedzi w handlerach encji (`CustomerCommentsHandler`, `CustomersHandler`).
 
 ## 3. Push: `POST /api/mobile_sync/push`
 
@@ -75,7 +78,7 @@ Fake serwer to wykonywalna specyfikacja zachowania backendu. Testy w `packages/o
       "entityId": "b7e3d5c1-…",
       "newVersion": "2026-11-25T10:15:01.204Z",
       "record": { "id": "b7e3d5c1-…", "version": "2026-11-25T10:15:01.204Z", "updatedAt": "…", "deletedAt": null,
-                  "customerId": "…", "body": "Nowa treść", "authorName": "…" }
+                  "customerId": "…", "body": "Nowa treść", "authorUserId": "…" }
     },
     {
       "opId": "…",
@@ -89,7 +92,7 @@ Fake serwer to wykonywalna specyfikacja zachowania backendu. Testy w `packages/o
       "opId": "…",
       "status": "rejected",
       "entityId": "…",
-      "error": { "code": "VALIDATION_ERROR", "message": "Note body must not be empty",
+      "error": { "code": "VALIDATION_ERROR", "message": "Comment body must not be empty",
                  "details": { "field": "body" } }
     }
   ]
@@ -137,16 +140,16 @@ Parametry: `entityType` (wymagany), `since` (kursor z poprzedniej odpowiedzi; br
 ```json
 {
   "items": [
-    { "id": "…", "version": "5", "updatedAt": "2026-11-25T10:15:00Z", "deletedAt": null,
-      "customerId": "…", "body": "…", "authorName": "…" }
+    { "id": "…", "version": "2026-11-25T10:15:00.123Z", "updatedAt": "2026-11-25T10:15:00.123Z", "deletedAt": null,
+      "customerId": "…", "body": "…", "authorUserId": "…" }
   ],
-  "nextCursor": "1842",
+  "nextCursor": "MjAyNi0xMS0yNVQxMDoxNTowMC4xMjMwMDBafGIzZjQ…",
   "hasMore": false
 }
 ```
 
 - Kursor jest **nieprzezroczysty** i nadaje go serwer. W OM: zakodowana para `(updated_at, id)`, sortowanie rosnąco. Klient go tylko przechowuje.
-- Ten endpoint jest w module `mobile_sync`, bo standardowe `GET /api/customers/comments` nie ma filtra „zmienione od”, ukrywa usunięte rekordy i ma limit `pageSize` 100. Moduł czyta dane przez mechanizmy OM (zakres tenant/organizacja, odszyfrowanie pól), tłumaczy ID (§1) i dokleja `authorName`.
+- Ten endpoint jest w module `mobile_sync`, bo standardowe `GET /api/customers/comments` nie ma filtra „zmienione od”, ukrywa usunięte rekordy i ma limit `pageSize` 100. Moduł czyta dane przez mechanizmy OM (zakres tenant/organizacja, odszyfrowanie pól), tłumaczy ID (§1) i nazwy pól (§2).
 - Zwracany jest **bieżący stan** rekordów zmienionych po kursorze, uporządkowany rosnąco po kursorze.
 - Usunięcia muszą być widoczne (`deletedAt` ≠ `null`, tombstone). Inaczej pull przyrostowy ich nie zobaczy. OM usuwa komentarze **fizycznie** (sprawdzone 26.11), więc tombstone'y pochodzą z tabeli usunięć w module `mobile_sync`, zasilanej przez push `delete` i event `customers.comment.deleted`.
 - Wariant minimalny (pierwsza iteracja): pełna lista bez `since`, `hasMore: false`. Klient działa tak samo.
@@ -162,6 +165,7 @@ Parametry: `entityType` (wymagany), `since` (kursor z poprzedniej odpowiedzi; br
 
 - JWT ważny **8 h**, refresh token **30 dni** (`REMEMBER_ME_DAYS`). Refresh ma limit 15 wywołań na minutę.
 - Klient: `401` → jedna próba odświeżenia → przy porażce stan `authRequired` (ADR-0012). Refresh token przechowywany w `flutter_secure_storage` (D13).
+- Stan klienta na 26.11: w trybie `SYNC_BACKEND=om` aplikacja bierze token z `--dart-define=OM_API_TOKEN` (bez logowania i odświeżania). Na demo wystarczy, ale JWT OM wygasa po 8 h.
 - Natywna aplikacja nie wysyła `Origin`, więc przechodzi przez ochronę cross-site logowania OM.
 - Klucze API OM (`x-api-key`) nie nadają się do aplikacji, bo nie niosą tożsamości handlowca.
 
@@ -177,6 +181,7 @@ Odpowiedzi na pytania otwarte z poprzedniej wersji (szczegóły i ścieżki w ko
 | 4 | Rejestr `opId` i TTL | Tabela modułu `mobile_sync`, unikalność `(tenant, użytkownik, opId)`, 30 dni (§1). |
 | 5 | Logowanie i odświeżanie tokenu | Natywne endpointy OM (§5). |
 | 6 | Kody błędów | Tabela kodów w §3. |
+| 7 | Nazwy pól na wire, pole klienta w `CustomerComment` | camelCase; pole klienta w OM to `entityId` (w listach `entity_id`), na drucie `customerId` (§2). |
 
 Do sprawdzenia na uruchomionym OM (ryzyka, nie blokują kontraktu):
 
@@ -204,36 +209,38 @@ Do sprawdzenia na uruchomionym OM (ryzyka, nie blokują kontraktu):
 
 Rdzeń wybiera adapter po `entityType` z rejestru. Dodanie encji z innego modułu OM (np. zlecenia serwisowego) to nowy adapter i wpis w rejestrze; rdzeń i kontrakt zostają bez zmian.
 
-Szkic interfejsu adaptera (**założenie**, ostateczny kształt wyjdzie przy implementacji):
+Interfejs adaptera w implementacji (`backend/mobile_sync/lib/types.ts`). Kontrolę wersji, blokadę, mapowanie ID i kursor robi rdzeń, więc adapter jest prosty:
 
 ```ts
 interface MobileSyncAdapter {
   entityType: string                 // 'customers.comment'
   readOnly: boolean                  // true → push zwraca READ_ONLY_ENTITY
-  features: { read: string[]; write: string[] }   // RBAC OM
-  create(ctx, payload): Promise<{ serverId: string; record: WireRecord }>
-  update(ctx, serverId, baseVersion, payload): Promise<WireRecord>   // 409 OM → VERSION_CONFLICT
-  delete(ctx, serverId, baseVersion): Promise<void>
-  pull(ctx, cursor, limit): Promise<{ records: WireRecord[]; nextCursor: string | null }>
+  load(ctx, serverId): Promise<WireRecord | null>
+  create(ctx, payload): Promise<string /* serverId z OM */>
+  update(ctx, serverId, payload): Promise<void>
+  delete(ctx, serverId): Promise<void>
+  pullChanges(ctx, after, limit): Promise<PullChange[]>   // rosnąco po (czas zmiany, id)
 }
 ```
+
+Uprawnienia per adapter (`features`) są następnym krokiem; dziś trasy mają po jednym uprawnieniu OM.
 
 ### Domyślne zachowanie i wyjątki
 
 - **Wersja:** domyślnie `updated_at` i optimistic lock OM (§1). Encja, która go nie ma, potrzebuje w adapterze własnej kontroli wersji.
 - **Usunięcia w `pull`:** tabela usunięć w rdzeniu `mobile_sync`, zasilana przez push `delete` i eventy `*.deleted` z OM. Tak musi działać już `customers.comment`, bo OM usuwa komentarze fizycznie. Encja z prawdziwym soft delete może zamiast tego czytać `deleted_at`.
 - **Encje, których nie da się sensownie edytować wersjami** (np. stany magazynowe jako przyrosty „+5 / −2”), wymagają osobnych typów operacji. To poza zakresem PoC; kontrakt dopuszcza to, bo `op` i `payload` interpretuje adapter.
-- **Nieznany `entityType`** → `rejected` z kodem `UNKNOWN_ENTITY_TYPE` (propozycja; fake serwer go dziś nie zwraca).
+- **Nieznany `entityType`** → w `push` `rejected` z kodem `UNKNOWN_ENTITY_TYPE`, w `pull` `400 UNKNOWN_ENTITY_TYPE` (moduł tak robi; fake serwer go dziś nie zwraca).
 
 ### Zakres PoC
 
-Dwa adaptery: `customers.customer` (tylko odczyt) i `customers.comment` (push + pull), zgodnie z §2.
+Dwa adaptery: `customers.customer` (tylko odczyt) i `customers.comment` (push + pull), zgodnie z §2. Oba działają w module (stan 26.11).
 
 ### Do sprawdzenia
 
 1. Czy adapter da się zarejestrować z innego modułu OM (bez zmiany `mobile_sync`), czy rejestr musi być w samym module.
 2. Które encje OM, które mogą się przydać później (zadania, deale, zamówienia), mają optimistic lock na `updated_at` i soft delete.
 
-### Strona klienta (do omówienia z Mikołajem)
+### Strona klienta
 
-Silnik ma już rejestr handlerów (`SyncEntityHandler`), co pasuje do podziału rdzeń/adaptery. Tabele danych (`Customers`, `CustomerNotes`) są jednak zdefiniowane w bazie wewnątrz pakietu `om_offline_sync`, więc inna aplikacja musiałaby zmieniać sam pakiet, żeby dodać swoje encje.
+Silnik ma już rejestr handlerów (`SyncEntityHandler`), co pasuje do podziału rdzeń/adaptery. Tabele danych (`Customers`, `CustomerComments`) są zdefiniowane w bazie wewnątrz pakietu `om_offline_sync`, więc inna aplikacja musiałaby zmieniać sam pakiet, żeby dodać swoje encje (ADR-0016: do wydzielenia, gdy dojdą kolejne encje).

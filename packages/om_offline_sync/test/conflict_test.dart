@@ -29,15 +29,15 @@ void main() {
 
   Future<SyncConflict> produceConflict() async {
     a.goOffline();
-    await a.notes.updateBody(seededNoteId, 'Wersja A');
-    await b.notes.updateBody(seededNoteId, 'Wersja B');
+    await a.comments.updateBody(seededCommentId, 'Wersja A');
+    await b.comments.updateBody(seededCommentId, 'Wersja B');
     expect((await b.sync()).applied, 1);
     a.goOnline();
     final result = await a.sync(force: true);
     expect(result.conflicts, 1);
     return (await a.engine.openConflictFor(
-      customerNoteEntityType,
-      seededNoteId,
+      customerCommentEntityType,
+      seededCommentId,
     ))!;
   }
 
@@ -51,14 +51,14 @@ void main() {
 
     // No last-write-wins: server keeps B, A keeps its local edit.
     expect(
-      server.find(customerNoteEntityType, seededNoteId)!.fields['body'],
+      server.find(customerCommentEntityType, seededCommentId)!.fields['body'],
       'Wersja B',
     );
-    final row = await a.row(seededNoteId);
+    final row = await a.row(seededCommentId);
     expect(row!.body, 'Wersja A');
     expect(row.syncStatus, EntitySyncStatus.conflict);
     expect(
-      (await a.unsettled(seededNoteId)).single.status,
+      (await a.unsettled(seededCommentId)).single.status,
       OutboxStatus.conflict,
     );
   });
@@ -67,19 +67,22 @@ void main() {
     final conflict = await produceConflict();
     await a.engine.resolveKeepLocal(conflict.id);
 
-    final op = (await a.unsettled(seededNoteId)).single;
+    final op = (await a.unsettled(seededCommentId)).single;
     expect(op.status, OutboxStatus.pending);
     expect(op.baseVersion, '2');
     expect(op.opId, isNot(conflict.opId));
 
     final result = await a.sync();
     expect(result.applied, 1);
-    final remote = server.find(customerNoteEntityType, seededNoteId)!;
+    final remote = server.find(customerCommentEntityType, seededCommentId)!;
     expect(remote.fields['body'], 'Wersja A');
     expect(remote.version, '3');
-    expect((await a.row(seededNoteId))!.syncStatus, EntitySyncStatus.synced);
+    expect((await a.row(seededCommentId))!.syncStatus, EntitySyncStatus.synced);
     expect(
-      await a.engine.openConflictFor(customerNoteEntityType, seededNoteId),
+      await a.engine.openConflictFor(
+        customerCommentEntityType,
+        seededCommentId,
+      ),
       isNull,
     );
   });
@@ -88,41 +91,44 @@ void main() {
     final conflict = await produceConflict();
     await a.engine.resolveTakeServer(conflict.id);
 
-    final row = await a.row(seededNoteId);
+    final row = await a.row(seededCommentId);
     expect(row!.body, 'Wersja B');
     expect(row.serverVersion, '2');
     expect(row.syncStatus, EntitySyncStatus.synced);
-    expect(await a.unsettled(seededNoteId), isEmpty);
+    expect(await a.unsettled(seededCommentId), isEmpty);
     final result = await a.sync();
     expect(result.applied, 0);
-    expect(server.find(customerNoteEntityType, seededNoteId)!.version, '2');
+    expect(
+      server.find(customerCommentEntityType, seededCommentId)!.version,
+      '2',
+    );
   });
 
   test(
     'edits made during a conflict wait and are included in keep local',
     () async {
       final conflict = await produceConflict();
-      await a.notes.updateBody(seededNoteId, 'Wersja A2');
+      await a.comments.updateBody(seededCommentId, 'Wersja A2');
       expect(
-        (await a.row(seededNoteId))!.syncStatus,
+        (await a.row(seededCommentId))!.syncStatus,
         EntitySyncStatus.conflict,
       );
 
       await a.sync(force: true);
       expect(
-        server.find(customerNoteEntityType, seededNoteId)!.fields['body'],
+        server.find(customerCommentEntityType, seededCommentId)!.fields['body'],
         'Wersja B',
         reason: 'blocked behind the unresolved conflict',
       );
 
       await a.engine.resolveKeepLocal(conflict.id);
-      final ops = await a.unsettled(seededNoteId);
+      final ops = await a.unsettled(seededCommentId);
       expect(ops, hasLength(1));
       expect(ops.single.payload['body'], 'Wersja A2');
 
       await a.sync();
       expect(
-        server.find(customerNoteEntityType, seededNoteId)!.fields['body'],
+        server.find(customerCommentEntityType, seededCommentId)!.fields['body'],
         'Wersja A2',
       );
     },
@@ -131,71 +137,77 @@ void main() {
   test(
     'two concurrent updates of the same record: one wins, one conflicts',
     () async {
-      await a.notes.updateBody(seededNoteId, 'A');
-      await b.notes.updateBody(seededNoteId, 'B');
+      await a.comments.updateBody(seededCommentId, 'A');
+      await b.comments.updateBody(seededCommentId, 'B');
       final results = await Future.wait([a.sync(), b.sync()]);
       expect(results.map((r) => r.applied).reduce((x, y) => x + y), 1);
       expect(results.map((r) => r.conflicts).reduce((x, y) => x + y), 1);
-      expect(server.find(customerNoteEntityType, seededNoteId)!.version, '2');
+      expect(
+        server.find(customerCommentEntityType, seededCommentId)!.version,
+        '2',
+      );
     },
   );
 
-  test('delete vs remote edit: take server restores the note', () async {
+  test('delete vs remote edit: take server restores the comment', () async {
     a.goOffline();
-    await a.notes.delete(seededNoteId);
-    await b.notes.updateBody(seededNoteId, 'Wersja B');
+    await a.comments.delete(seededCommentId);
+    await b.comments.updateBody(seededCommentId, 'Wersja B');
     await b.sync();
     a.goOnline();
     await a.sync(force: true);
 
     final conflict = (await a.engine.openConflictFor(
-      customerNoteEntityType,
-      seededNoteId,
+      customerCommentEntityType,
+      seededCommentId,
     ))!;
     expect(conflict.opType, OpType.delete);
     expect(conflict.localPayload, isEmpty);
     // The local tombstone stays visible so the user can resolve it.
-    final visible = await a.notes.watchAll().first;
-    expect(visible.singleWhere((n) => n.id == seededNoteId).isDeleted, isTrue);
+    final visible = await a.comments.watchAll().first;
+    expect(
+      visible.singleWhere((n) => n.id == seededCommentId).isDeleted,
+      isTrue,
+    );
 
     await a.engine.resolveTakeServer(conflict.id);
-    final row = await a.row(seededNoteId);
+    final row = await a.row(seededCommentId);
     expect(row!.isDeleted, isFalse);
     expect(row.body, 'Wersja B');
   });
 
-  test('edit vs remote delete: keep local recreates the note', () async {
+  test('edit vs remote delete: keep local recreates the comment', () async {
     a.goOffline();
-    await a.notes.updateBody(seededNoteId, 'Wersja A');
-    await b.notes.delete(seededNoteId);
+    await a.comments.updateBody(seededCommentId, 'Wersja A');
+    await b.comments.delete(seededCommentId);
     await b.sync();
     a.goOnline();
     await a.sync(force: true);
 
     final conflict = (await a.engine.openConflictFor(
-      customerNoteEntityType,
-      seededNoteId,
+      customerCommentEntityType,
+      seededCommentId,
     ))!;
     expect(conflict.serverRecord!['deletedAt'], isNotNull);
     await a.engine.resolveKeepLocal(conflict.id);
-    expect((await a.unsettled(seededNoteId)).single.opType, OpType.create);
+    expect((await a.unsettled(seededCommentId)).single.opType, OpType.create);
 
     await a.sync();
-    final remote = server.find(customerNoteEntityType, seededNoteId)!;
+    final remote = server.find(customerCommentEntityType, seededCommentId)!;
     expect(remote.deletedAt, isNull);
     expect(remote.fields['body'], 'Wersja A');
   });
 
   test('pull keeps the conflict snapshot fresh', () async {
     await produceConflict();
-    await b.notes.updateBody(seededNoteId, 'Wersja B2');
+    await b.comments.updateBody(seededCommentId, 'Wersja B2');
     await b.sync();
 
     final result = await a.sync();
     expect(result.pullSkipped, 1);
     final conflict = (await a.engine.openConflictFor(
-      customerNoteEntityType,
-      seededNoteId,
+      customerCommentEntityType,
+      seededCommentId,
     ))!;
     expect(conflict.serverVersion, '3');
     expect(conflict.serverRecord!['body'], 'Wersja B2');

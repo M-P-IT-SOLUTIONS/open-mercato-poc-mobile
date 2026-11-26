@@ -14,7 +14,8 @@ class TestTime {
 
 const acmeId = 'cust-acme';
 const kowalskiId = 'cust-kowalski';
-const seededNoteId = 'note-1';
+const seededCommentId = 'comment-1';
+const officeUserId = '7d0c5f4e-0000-4000-8000-00000000b001';
 
 FakeOpenMercatoServer seededServer(TestTime time) {
   final server = FakeOpenMercatoServer(clock: time.clock);
@@ -26,17 +27,17 @@ FakeOpenMercatoServer seededServer(TestTime time) {
     'displayName': 'Jan Kowalski',
     'kind': 'person',
   });
-  server.upsertExternal(customerNoteEntityType, seededNoteId, {
+  server.upsertExternal(customerCommentEntityType, seededCommentId, {
     'customerId': acmeId,
-    'body': 'Pierwsza notatka',
-    'authorName': 'Biuro',
+    'body': 'Pierwszy komentarz',
+    'authorUserId': officeUserId,
   });
   return server;
 }
 
 /// One mobile device: its own local database + engine, shared fake server.
 class Device {
-  Device._(this.db, this.api, this.engine, this.notes, this.customers);
+  Device._(this.db, this.api, this.engine, this.comments, this.customers);
 
   factory Device(
     FakeOpenMercatoServer server,
@@ -54,14 +55,14 @@ class Device {
       backoff: BackoffPolicy(jitter: 0),
       handlers: [
         CustomersHandler(db),
-        CustomerNotesHandler(db, clock: time.clock),
+        CustomerCommentsHandler(db, clock: time.clock),
       ],
     );
     return Device._(
       db,
       api,
       engine,
-      CustomerNotesRepository(db, clock: time.clock),
+      CustomerCommentsRepository(db, clock: time.clock),
       CustomersRepository(db),
     );
   }
@@ -69,7 +70,7 @@ class Device {
   final OfflineDatabase db;
   final FakeSyncApi api;
   final SyncEngine engine;
-  final CustomerNotesRepository notes;
+  final CustomerCommentsRepository comments;
   final CustomersRepository customers;
 
   OutboxStore get outbox => engine.outbox;
@@ -77,10 +78,10 @@ class Device {
   Future<SyncRunResult> sync({bool force = false}) =>
       engine.syncNow(ignoreBackoff: force);
 
-  Future<CustomerNoteRow?> row(String id) => notes.getRow(id);
+  Future<CustomerCommentRow?> row(String id) => comments.getRow(id);
 
   Future<List<OutboxOperation>> unsettled(String id) =>
-      outbox.unsettledFor(customerNoteEntityType, id);
+      outbox.unsettledFor(customerCommentEntityType, id);
 
   void goOffline() => api.mode = FakeNetworkMode.offline;
   void goOnline() => api.mode = FakeNetworkMode.online;

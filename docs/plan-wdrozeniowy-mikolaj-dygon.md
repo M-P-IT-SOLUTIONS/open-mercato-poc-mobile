@@ -5,7 +5,7 @@
 **Źródło:** `docs/open-mercato-specka.pdf` (M&P IT Solutions, 20.11.2026)
 **Status dokumentu:** UZGODNIONY. Decyzje kluczowe są potwierdzone (§3, §14). Pozycje oznaczone `[KONTRAKT]` wymagają jeszcze potwierdzenia z Jakubem przy ustalaniu kontraktu API.
 
-**Encja demonstracyjna:** notatka klienta CRM (moduł `customers` w Open Mercato)
+**Encja demonstracyjna:** komentarz klienta CRM: OM `CustomerComment` z modułu `customers`, typ `customers.comment`. Pierwotnie nazywany „notatką” (`customers.note`); nazwa zmieniona po ustaleniach z Jakubem.
 
 ---
 
@@ -54,7 +54,7 @@ Dostarczyć działający **Flutter Offline Sync Engine** (biblioteka/moduł) z p
 
 | # | Obszar | Decyzja | Uzasadnienie | Status |
 |---|---|---|---|---|
-| D0 | Encja demo | **Notatka klienta CRM** (natywna encja modułu `customers`) | realny przypadek użycia, relacja do klienta, prosty payload; fallback ze specyfikacji: własna encja przez moduł OM | ✅ potwierdzone |
+| D0 | Encja demo | **Komentarz klienta CRM**: OM `CustomerComment`, `entityType` = `customers.comment` | realny przypadek użycia, relacja do klienta, prosty payload; fallback ze specyfikacji: własna encja przez moduł OM | ✅ potwierdzone (nazwa uzgodniona z Jakubem) |
 | D1 | Lokalna baza | **Drift (SQLite)** | relacje, transakcje, migracje z weryfikacją schematu, reaktywne zapytania (`watch`), testy na bazie w pamięci; Isar jest porzucony przez autora, Hive nie ma relacji ani transakcji między boxami | ✅ potwierdzone |
 | D2 | Identyfikatory nowych rekordów | **UUID generowany na kliencie** (v4), używany też jako ID w OM | brak mapowania ID tymczasowe → serwerowe, naturalna idempotencja `create`, prostsze relacje offline | ✅ potwierdzone; `[KONTRAKT]` Jakub weryfikuje, czy OM przyjmuje ID z klienta, a fallback opisuje §13 |
 | D3 | Wersja rekordu | **nieprzezroczysty token `version`** (string), klient go nie interpretuje, tylko odsyła jako `baseVersion` | niezależność od tego, czy backend użyje `updated_at`, licznika czy hasha | przyjęte; `[KONTRAKT]` |
@@ -84,13 +84,13 @@ Dostarczyć działający **Flutter Offline Sync Engine** (biblioteka/moduł) z p
 
 ```
 ┌──────────────────────────── Aplikacja demo (Flutter UI) ───────────────────────────┐
-│  NotesListScreen · NoteEditScreen · SyncStatusBar · ConflictResolutionSheet         │
-│  Provider: NotesController · SyncController · ConflictsController (ChangeNotifier)  │
+│  CommentsListScreen · CommentEditScreen · SyncStatusBar · ConflictResolutionSheet   │
+│  Provider: CommentsController · SyncController (ChangeNotifier)                     │
 └───────────────▲─────────────────────────────────────────────┬──────────────────────┘
                 │ watch() (Stream) → notifyListeners()         │ save()/delete()/syncNow()
 ┌───────────────┴─────────────── packages/om_offline_sync ─────▼──────────────────────┐
 │  EntityRepository<T>  ──(1 transakcja)──►  LocalDatabase (Drift)                   │
-│        │                                     ├─ tabele encji (np. notes)            │
+│        │                                     ├─ tabele encji (np. comments)         │
 │        │                                     ├─ outbox                              │
 │        │                                     ├─ sync_state (kursory pull)           │
 │        │                                     └─ conflicts                           │
@@ -118,7 +118,7 @@ open_mercato_poc_mobile/
 ├─ lib/                         # aplikacja demo
 │  ├─ main.dart
 │  ├─ app/ (MultiProvider, konfiguracja środowiska fake/real)
-│  └─ features/notes/ (ekrany, widgety, kontrolery ChangeNotifier)
+│  └─ features/comments/ (ekrany, widgety, kontrolery ChangeNotifier)
 ├─ packages/om_offline_sync/
 │  ├─ lib/src/db/               # Drift: tabele, DAO, migracje
 │  ├─ lib/src/outbox/           # model operacji, OutboxDao, reguły kolejności
@@ -137,13 +137,14 @@ open_mercato_poc_mobile/
 
 ## 5. Model danych lokalnych
 
-### 5.1. Tabela encji demo `customer_notes` (notatka klienta CRM)
+### 5.1. Tabela encji demo `customer_comments` (komentarz klienta CRM, OM `CustomerComment`)
 
 | Kolumna | Typ | Opis |
 |---|---|---|
 | `id` | TEXT PK | UUID generowany na kliencie (D2), identyczny z ID w OM |
 | `customer_id` | TEXT | ID klienta (osoba/firma) w module `customers` |
-| *pola biznesowe* | … | np. `body`, autor, ewentualnie typ notatki — dokładna lista wg modelu OM, ustalana w kontrakcie |
+| `body` | TEXT | treść komentarza |
+| `author_user_id` | TEXT NULL | OM `author_user_id`; nadaje go serwer z tokenu, a lokalnie jest `null` do pierwszej synchronizacji (pola `authorName` nie ma) |
 | `server_version` | TEXT NULL | ostatnia wersja potwierdzona przez serwer (`null` = jeszcze nie istnieje na serwerze) |
 | `sync_status` | TEXT | `synced` / `pending` / `conflict` / `error` |
 | `is_deleted` | BOOL | tombstone usunięcia lokalnego |
@@ -157,7 +158,7 @@ open_mercato_poc_mobile/
 | `seq` | INTEGER PK AUTOINCREMENT | globalna kolejność wysyłania |
 | `op_id` | TEXT UNIQUE | UUID operacji = klucz idempotencji |
 | `op_type` | TEXT | `create` / `update` / `delete` |
-| `entity_type` | TEXT | np. `customers.note` |
+| `entity_type` | TEXT | np. `customers.comment` |
 | `entity_id` | TEXT | ID rekordu |
 | `payload` | TEXT (JSON) | pełny rekord dla `create`, patch dla `update` |
 | `base_version` | TEXT NULL | wersja, na której oparto zmianę |
@@ -180,10 +181,10 @@ open_mercato_poc_mobile/
 
 ### 6.1. Przepływ zapisu
 ```
-UI.save(note)
+UI.save(comment)
   └─ db.transaction {
-        upsert notes (sync_status = pending)
-        insert outbox (op_id = uuid, base_version = notes.server_version)
+        upsert customer_comments (sync_status = pending)
+        insert outbox (op_id = uuid, base_version = customer_comments.server_version)
      }
   └─ UI odświeża się natychmiast (watch)
   └─ SyncEngine.requestSync()  // nieblokujące, jeśli online
@@ -289,7 +290,7 @@ Szczegóły zostaną przeniesione do `docs/sync-contract.md`. Minimalny zakres z
     {
       "opId": "0b7c…-uuid",
       "opType": "update",
-      "entityType": "customers.note",   // nazwa wg konwencji OM — do potwierdzenia
+      "entityType": "customers.comment",   // OM CustomerComment
       "entityId": "5f1e…-uuid",
       "baseVersion": "v3-token",
       "payload": { "body": "Nowa treść" },
@@ -322,12 +323,12 @@ Szczegóły zostaną przeniesione do `docs/sync-contract.md`. Minimalny zakres z
   "nextCursor": "…", "hasMore": false }
 ```
 **Do potwierdzenia z Jakubem (`[KONTRAKT]`):**
-1. Czy encja notatki klienta w OM przyjmuje ID nadane przez klienta (D2)? Jeśli nie, to fallback z §13.
-2. Co jest nośnikiem wersji notatki: `updated_at`, licznik czy pole w module mobilnym (D3)?
-3. Czy standardowe API notatek zwraca `updatedAt`/`deletedAt` i filtruje po `updatedSince` (D7, D8)? Czy push idzie przez dedykowany endpoint modułu mobilnego?
-4. Jakie pola notatki są wymagane i walidowane (kształt `payload`, kody błędów walidacji)?
+1. Czy `CustomerComment` w OM przyjmuje ID nadane przez klienta (D2)? Jeśli nie, to fallback z §13.
+2. Co jest nośnikiem wersji komentarza: `updated_at`, licznik czy pole w module mobilnym (D3)?
+3. Czy standardowe API komentarzy zwraca `updatedAt`/`deletedAt` i filtruje po `updatedSince` (D7, D8)? Czy push idzie przez dedykowany endpoint modułu mobilnego?
+4. Jakie pola komentarza są wymagane i walidowane (kształt `payload`, kody błędów walidacji)?
 5. Autoryzacja: sposób logowania z aplikacji mobilnej, czas życia tokenu, refresh. Tenant i organizacja zawsze z tokenu, nigdy z payloadu.
-6. Jak OM zachowuje się wobec dwóch równoczesnych aktualizacji tej samej notatki (test z §10)?
+6. Jak OM zachowuje się wobec dwóch równoczesnych aktualizacji tego samego komentarza (test z §10)?
 
 ---
 
@@ -361,8 +362,8 @@ Etapy są uporządkowane według zależności, nie według dat. Każdy kończy s
 | Etap | Mikołaj | Punkty styku z Jakubem | Definition of Done |
 |---|---|---|---|
 | **1 — analiza i projekt** | git init; zapis decyzji D0–D15 jako ADR; setup pakietu `om_offline_sync` (Drift, `build_runner`, lints); schemat tabel; projekt Outbox | **Spotkanie kontraktowe:** pytania 1–6 z §9 → `docs/sync-contract.md` | kontrakt zaakceptowany przez obie strony, projekt się buduje |
-| **2 — podstawowy przepływ** | tabele + DAO; `EntityRepository` z atomowym zapisem do outboxa i koalescencją; `FakeSyncApi` wg kontraktu; UI (Provider): lista notatek klienta + edycja + dodawanie, odczyt wyłącznie z DB | Jakub: endpoint odczytu + zapis przez API; adres lokalnego OM dostępny z emulatora (`10.0.2.2`) | dane zapisują się offline i przeżywają restart; testy „zapis offline”, „restart” i koalescencji zielone |
-| **3 — pierwsza synchronizacja** | `SyncEngine`: push paczką, łańcuchowanie wersji, pull z kursorem, klasyfikacja błędów, mutex; `HttpSyncApi`; logowanie / token | **Integracja z prawdziwym OM** (pierwszy E2E); Jakub: idempotencja, odpowiedzi per op | notatka edytowana offline pojawia się w OM po syncu |
+| **2 — podstawowy przepływ** | tabele + DAO; `EntityRepository` z atomowym zapisem do outboxa i koalescencją; `FakeSyncApi` wg kontraktu; UI (Provider): lista komentarzy klienta + edycja + dodawanie, odczyt wyłącznie z DB | Jakub: endpoint odczytu + zapis przez API; adres lokalnego OM dostępny z emulatora (`10.0.2.2`) | dane zapisują się offline i przeżywają restart; testy „zapis offline”, „restart” i koalescencji zielone |
+| **3 — pierwsza synchronizacja** | `SyncEngine`: push paczką, łańcuchowanie wersji, pull z kursorem, klasyfikacja błędów, mutex; `HttpSyncApi`; logowanie / token | **Integracja z prawdziwym OM** (pierwszy E2E); Jakub: idempotencja, odpowiedzi per op | komentarz edytowany offline pojawia się w OM po syncu |
 | **4 — konflikty i odporność** | backoff + `next_attempt_at`; `in_flight` recovery; `conflicts` + `ConflictResolutionSheet` (Zachowaj moją / Weź z serwera); wyzwalacze automatyczne; debug menu `FakeSyncApi` | test równoległych aktualizacji i konfliktu na prawdziwym OM | wszystkie testy z §10 zielone |
 | **5 — demo i podsumowanie** | próba generalna scenariusza z §12 na emulatorze Androida; poprawki; README pakietu; wkład do dokumentu technicznego (część mobilna) | wspólne demo E2E; propozycja architektury docelowej | scenariusz §12 przechodzi w całości na prawdziwym OM |
 
@@ -375,13 +376,13 @@ Etapy są uporządkowane według zależności, nie według dat. Każdy kończy s
 | # | Krok | Odpowiedzialny mechanizm |
 |---|---|---|
 | 1 | Uruchamiamy OM i aplikację | OM lokalnie, aplikacja na emulatorze Androida (`SYNC_BACKEND=om`, host `10.0.2.2`) |
-| 2 | Pobieramy kilka notatek klienta | pull → Drift |
+| 2 | Pobieramy kilka komentarzy klienta | pull → Drift |
 | 3 | Wyłączamy internet | tryb samolotowy w emulatorze; `SyncStatus.offline` |
-| 4 | Edytujemy notatkę i dodajemy nową | repozytorium + outbox (transakcja, koalescencja), UUID z klienta |
+| 4 | Edytujemy komentarz i dodajemy nowy | repozytorium + outbox (transakcja, koalescencja), UUID z klienta |
 | 5–6 | Zamykamy i otwieramy aplikację; zmiany obecne | trwałość SQLite, odtworzenie kolejki |
 | 7–8 | Przywracamy internet, sync; zmiany w OM | wyzwalacz reconnect / przycisk; push → pull |
 | 9 | Ponawiamy te same żądania; brak duplikatów | `opId` + idempotencja serwera; w demo przycisk „Wyślij ponownie ostatnią paczkę” (debug) |
-| 10 | Symulujemy konflikt | edycja notatki w panelu OM (urządzenie B) + edycja offline w aplikacji → `conflict` → `ConflictResolutionSheet` → rozwiązanie i ponowny sync |
+| 10 | Symulujemy konflikt | edycja komentarza w panelu OM (urządzenie B) + edycja offline w aplikacji → `conflict` → `ConflictResolutionSheet` → rozwiązanie i ponowny sync |
 
 ---
 
@@ -395,7 +396,7 @@ Etapy są uporządkowane według zależności, nie według dat. Każdy kończy s
 | Standardowe API nie zwraca usunięć | pull nie widzi delete | w PoC pełny pull + porównanie zbiorów albo endpoint pull w module mobilnym |
 | Rozjazd stref czasowych / zegarów | błędny kursor | kursor nadaje serwer, klient go tylko przechowuje |
 | Rozrost zakresu (framework) | niedowiezienie demo | jedna encja; generyczność tylko tam, gdzie jest tania (`EntityAdapter`) |
-| Natywna encja notatki w OM okaże się trudna do integracji | opóźnienie E2E | fallback dopuszczony przez specyfikację: własna encja demo przez moduł OM; po stronie klienta zmienia się tylko `EntityAdapter` i `entityType` |
+| Natywna encja `CustomerComment` w OM okaże się trudna do integracji | opóźnienie E2E | fallback dopuszczony przez specyfikację: własna encja demo przez moduł OM; po stronie klienta zmienia się tylko `EntityAdapter` i `entityType` |
 | Emulator Androida nie łączy się z lokalnym OM (HTTP) | brak E2E na emulatorze | `10.0.2.2` zamiast `localhost`; w buildzie debug `network_security_config` dopuszczający cleartext dla `10.0.2.2`; awaryjnie `adb reverse tcp:<port> tcp:<port>` |
 | Koalescencja popełni błąd przy scalaniu | utrata zmiany użytkownika | koalescencja wyłącznie dla `pending` w transakcji zapisu; pokrycie wszystkich par z tabeli §6.3 testami |
 
@@ -405,7 +406,8 @@ Etapy są uporządkowane według zależności, nie według dat. Każdy kończy s
 
 | Pytanie | Odpowiedź | Wpływ na plan |
 |---|---|---|
-| Encja demonstracyjna | **Notatka klienta CRM** | §5.1 tabela `customer_notes`; pytania kontraktowe w §9; fallback w §13 |
+| Encja demonstracyjna | **Notatka klienta CRM**, po rozmowie z Jakubem: **komentarz** (OM `CustomerComment`, `customers.comment`) | §5.1 tabela `customer_comments`; pytania kontraktowe w §9; fallback w §13 |
+| Autor komentarza (ustalenie z Jakubem) | w OM jest tylko `author_user_id`, pola `authorName` nie ma | autor nadawany przez serwer z tokenu, a klient go nie wysyła (ADR 0017) |
 | Lokalna baza danych | **Drift / SQLite** | D1; zależności w §3.1 |
 | ID rekordów tworzonych offline | **UUID z klienta = ID w OM** | D2; Jakub weryfikuje akceptację ID z zewnątrz; fallback w §13 |
 | Wiele zmian offline na tym samym rekordzie | **Łańcuchowanie + koalescencja** | §6.3 (tabela reguł), testy w §10 |
@@ -415,5 +417,5 @@ Etapy są uporządkowane według zależności, nie według dat. Każdy kończy s
 | Harmonogram | bez dat — etapy według zależności | §11 |
 
 ### 14.1. Pozostaje otwarte (do zamknięcia na spotkaniu kontraktowym z Jakubem)
-Pytania 1–6 z §9, czyli akceptacja ID z klienta, nośnik wersji, pull przyrostowy i usunięcia, walidacja pól notatki, autoryzacja mobilna oraz zachowanie przy równoczesnych aktualizacjach. Pozycje D3, D4 i D6–D8 są przyjęte jako założenia klienta. Jeśli kontrakt je zmieni, zmiany dotkną tylko `HttpSyncApi` i DTO, a nie silnika ani bazy.
+Pytania 1–6 z §9, czyli akceptacja ID z klienta, nośnik wersji, pull przyrostowy i usunięcia, walidacja pól komentarza, autoryzacja mobilna oraz zachowanie przy równoczesnych aktualizacjach. Pozycje D3, D4 i D6–D8 są przyjęte jako założenia klienta. Jeśli kontrakt je zmieni, zmiany dotkną tylko `HttpSyncApi` i DTO, a nie silnika ani bazy.
 

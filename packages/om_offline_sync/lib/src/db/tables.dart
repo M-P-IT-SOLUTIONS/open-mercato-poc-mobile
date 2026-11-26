@@ -36,13 +36,13 @@ class Customers extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-/// Demo entity: a CRM note attached to a customer.
-@DataClassName('CustomerNoteRow')
-@TableIndex(name: 'idx_customer_notes_customer', columns: {#customerId})
-class CustomerNotes extends Table with SyncMetadataColumns {
+/// Demo entity: a CRM comment attached to a customer.
+@DataClassName('CustomerCommentRow')
+@TableIndex(name: 'idx_customer_comments_customer', columns: {#customerId})
+class CustomerComments extends Table with SyncMetadataColumns {
   TextColumn get customerId => text()();
   TextColumn get body => text()();
-  TextColumn get authorName => text().nullable()();
+  TextColumn get authorUserId => text().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

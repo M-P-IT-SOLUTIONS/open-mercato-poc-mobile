@@ -43,7 +43,7 @@ class SyncEngine {
   final BackoffPolicy _backoff;
 
   /// Handlers in registration order — pull runs in this order, so register
-  /// parents (e.g. customers) before children (notes).
+  /// parents (e.g. customers) before children (comments).
   final Map<String, SyncEntityHandler> _handlers;
   final OutboxStore outbox;
 

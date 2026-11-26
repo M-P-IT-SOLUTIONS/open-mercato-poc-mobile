@@ -14,7 +14,7 @@ class AppServices {
     required this.api,
     required this.engine,
     required this.scheduler,
-    required this.notes,
+    required this.comments,
     required this.customers,
     required this.connectivity,
     required this.credentials,
@@ -75,7 +75,7 @@ class AppServices {
     final engine = SyncEngine(
       database: db,
       api: api,
-      handlers: [CustomersHandler(db), CustomerNotesHandler(db)],
+      handlers: [CustomersHandler(db), CustomerCommentsHandler(db)],
     );
     final scheduler = SyncScheduler(
       engine: engine,
@@ -83,7 +83,7 @@ class AppServices {
       initiallyOnline: connectivity.isOnline,
       periodicInterval: periodicSync,
     );
-    final notes = CustomerNotesRepository(
+    final comments = CustomerCommentsRepository(
       db,
       onLocalChange: scheduler.requestSync,
     );
@@ -93,7 +93,7 @@ class AppServices {
       api: api,
       engine: engine,
       scheduler: scheduler,
-      notes: notes,
+      comments: comments,
       customers: CustomersRepository(db),
       connectivity: connectivity,
       credentials: credentials,
@@ -107,7 +107,7 @@ class AppServices {
   final ReplayableSyncApi api;
   final SyncEngine engine;
   final SyncScheduler scheduler;
-  final CustomerNotesRepository notes;
+  final CustomerCommentsRepository comments;
   final CustomersRepository customers;
   final ConnectivityMonitor connectivity;
   final CredentialsStore credentials;

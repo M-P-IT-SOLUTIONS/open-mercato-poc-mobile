@@ -54,7 +54,7 @@ W Open Mercato nie ma encji „note”. Notatki na osi czasu klienta to **koment
 **Wpływ na kontrakt:**
 - `entityType: "customers.note"` → proponuję **`customers.comment`**.
 - Pole `customerId` → po stronie OM to `entityId` (mapowanie może zostać w module mobilnym, nazwa `customerId` na drucie jest OK).
-- Pole `authorName` **nie istnieje**. Do wyboru: (a) zwracać `authorUserId` i nazwę dociągać osobno, (b) moduł mobilny dokleja `authorName` w odpowiedzi `pull`. **Propozycja: (b)**, bo aplikacja nie musi wtedy cache'ować użytkowników.
+- Pole `authorName` **nie istnieje**. Do wyboru: (a) zwracać `authorUserId` i nazwę dociągać osobno, (b) moduł mobilny dokleja `authorName` w odpowiedzi `pull`. ~~Propozycja: (b)~~ **Ustalone 26.11: (a), czyli `authorUserId`** (ADR-0017 Dygonia). Tak OM przechowuje autora i tak zwraca go jego własne `POST /api/customers/comments`; nazwa użytkownika w OM bywa pusta.
 
 ---
 
@@ -108,7 +108,7 @@ Alternatywa: dopisać do core'a możliwość podania `id` w `commentCreateSchema
 - kursor = `(updated_at, id)` zakodowany jako nieprzezroczysty string, sortowanie rosnąco,
 - zwraca też usunięcia (tombstone). **Korekta po teście na żywo (§11):** komenda `customers.comments.delete` robi `em.remove`, czyli usuwa wiersz, a nie ustawia `deleted_at`. Moduł mobilny musi więc sam prowadzić tabelę usunięć, zasilaną przez operacje `delete` z push i przez subscriber eventu `customers.comment.deleted` (usunięcia z panelu webowego),
 - odczyt przez mechanizmy OM z zakresem tenant/organizacja (np. `findWithDecryption`, jak w trasie komentarzy), żeby zadziałało szyfrowanie pól, jeśli jest włączone,
-- mapuje ID przez `mobile_sync_id_map` (pkt 1) i dokleja `authorName`.
+- mapuje ID przez `mobile_sync_id_map` (pkt 1) i oddaje autora jako `authorUserId`.
 
 Klienci (`customers.customer`, tylko odczyt) są w `customer_entities` (`kind: person | company`). Dla nich ten sam mechanizm pull.
 
@@ -183,7 +183,7 @@ Uwaga: spec OM „Offline Field Mode” (niżej) wprost wymaga, żeby sprawdzeni
 
 1. `entityType: "customers.note"` → `"customers.comment"`.
 2. `version` = `updated_at` w ISO-8601 (nadal nieprzezroczysty dla klienta).
-3. `authorName` zostaje na drucie, ale wypełnia go moduł (pull i `record` w odpowiedzi push). Klient go nie wysyła.
+3. ~~`authorName` zostaje na drucie~~ Autor na drucie jako `authorUserId` (OM `author_user_id`), nadawany przez serwer; klient go nie wysyła (ustalone 26.11).
 4. Opcjonalne pole `dealId` w notatce (można pominąć w PoC).
 5. Nowy kod błędu `IDEMPOTENCY_KEY_MISMATCH` (`rejected`).
 6. Sekcja „Logowanie”: `POST /api/auth/login` (form-data), `POST /api/auth/session/refresh`, JWT 8 h, refresh 30 dni.
@@ -279,7 +279,7 @@ Czego nie sprawdzałem: logowania z emulatora Androida (`10.0.2.2`), zachowania 
 - Zapis w OM i zapis wyniku w rejestrze to dwie transakcje (komendy komentarzy otwierają własny `em.fork()`). Gdy serwer padnie pomiędzy nimi, komentarz w OM już jest, a rejestr i mapowanie ID się wycofają, więc ponowienie `create` zrobi duplikat. Do rozwiązania przez `transactionalEm` w komendach OM albo rezerwację `opId` przed zapisem.
 - Brak adaptera `customers.customer` (tylko odczyt) i uprawnień per adapter (na razie jedno uprawnienie na całą trasę).
 - Odczyt w adapterze nie odszyfrowuje pól. W tej lokalnej instancji szyfrowanie jest wyłączone (`TENANT_DATA_ENCRYPTION=no`), bo KMS nie działał od pierwszego startu i dane i tak były zapisywane jawnie.
-- `authorName` wychodzi `null`, bo konto demo nie ma ustawionego `name`.
+- ~~`authorName` wychodzi `null`~~ Zmienione 26.11: moduł oddaje `authorUserId` zamiast `authorName` (§14).
 
 ## 13. Moduł `mobile_sync`: pull i usunięcia (26.11.2026)
 
@@ -315,3 +315,18 @@ Test `push` z §12 uruchomiony ponownie po zmianach: wyniki bez zmian.
 - `updated_at` nadaje aplikacja (zegar Node), a czas usunięcia baza (`clock_timestamp()`). Na jednym serwerze to bez znaczenia, przy kilku instancjach aplikacji warto ujednolicić źródło czasu.
 - Przywrócenie usuniętego rekordu (`create` po usunięciu) nie czyści tombstone'a.
 - Tombstone'y nie wygasają (brak czyszczenia starych wpisów).
+
+## 14. Uzgodnienie z klientem Dygonia (26.11.2026)
+
+Dygoń na `main` zmienił `customers.note` → `customers.comment` (z migracją lokalnej bazy) i zastąpił `authorName` polem `authorUserId` (ADR-0017). Rozbieżności rozstrzygnięte według zgodności z OM:
+
+| Temat | Było u nas | Było u Dygonia | Przyjęte | Dlaczego |
+|---|---|---|---|---|
+| Autor komentarza | `authorName` | `authorUserId` | **`authorUserId`** | OM przechowuje `author_user_id`, a jego `POST /api/customers/comments` zwraca `authorUserId` |
+| Nazwy pól | camelCase, `customerId` | camelCase, pytanie otwarte | **camelCase, `customerId`** | wejście komend OM jest w camelCase; `entityId` z OM zderzyłoby się z `entityId` (ID rekordu) w kopercie |
+| Wersja | `updated_at` ISO | przykłady `"4"`/`"5"` | **`updated_at` ISO** | optimistic lock OM; dla klienta nadal nieprzezroczysty string |
+| Pytania otwarte 1–6 | odpowiedzi (§1–§6) | lista pytań | **odpowiedzi** | sprawdzone w kodzie i na żywo |
+
+Przy okazji moduł dostał adapter `customers.customer` (tylko odczyt: `displayName`, `kind`, usunięcia z `deleted_at`). Aplikacja Dygonia pobiera klientów, więc bez niego jej cykl synchronizacji z prawdziwym OM dostawałby `400 UNKNOWN_ENTITY_TYPE`.
+
+Testy po zmianach: skrypt `push` (bez zmian w wynikach), skrypt `pull` (+ `authorUserId` w komentarzu, `customers.customer`: pull działa, push → `READ_ONLY_ENTITY`), `dart test` w `om_offline_sync` (44/44), `flutter test` (1/1), `flutter analyze` (bez uwag).

@@ -1,6 +1,6 @@
 # Backend: moduł Open Mercato `mobile_sync`
 
-Pierwsza wersja modułu synchronizacji mobilnej: `POST /api/mobile_sync/push` i `GET /api/mobile_sync/pull` dla `customers.comment`. Opis, wyniki testów i ograniczenia: [`docs/research-open-mercato.md`](../docs/research-open-mercato.md) §11–§13. Kontrakt: [`docs/sync-contract.md`](../docs/sync-contract.md).
+Pierwsza wersja modułu synchronizacji mobilnej: `POST /api/mobile_sync/push` i `GET /api/mobile_sync/pull` dla `customers.comment` oraz `customers.customer` (tylko odczyt). Opis, wyniki testów i ograniczenia: [`docs/research-open-mercato.md`](../docs/research-open-mercato.md) §11–§14. Kontrakt: [`docs/sync-contract.md`](../docs/sync-contract.md).
 
 | Ścieżka | Co to jest |
 |---|---|

@@ -63,6 +63,14 @@ const del = (await push({ opType: 'delete', entityId: clientId, baseVersion: edi
 const p6 = await pull(p5b.data.nextCursor)
 log('6. after phone delete', { pushStatus: del.status, items: brief(p6.data.items), tombstoneUsesPhoneId: p6.data.items.some((i) => i.id === clientId && i.deletedAt) })
 
+// 6b. Author is the OM user id from the token (authorUserId, contract §2)
+log('6b. author field on a pulled comment', { authorUserId: p3.data.items[0]?.authorUserId ?? null, hasAuthorName: 'authorName' in (p3.data.items[0] ?? {}) })
+
+// 6c. Read-only customers (customers.customer): pull works, push is rejected
+const customers = await call('GET', '/api/mobile_sync/pull?entityType=customers.customer&limit=3', { token })
+const pushCustomer = await call('POST', '/api/mobile_sync/push', { token, json: { operations: [{ opId: randomUUID(), opType: 'update', entityType: 'customers.customer', entityId: customerId, baseVersion: null, payload: { displayName: 'x' } }] } })
+log('6c. customers.customer', { pullHttp: customers.status, sample: customers.data.items?.map((c) => ({ id: c.id, displayName: c.displayName, kind: c.kind, deletedAt: c.deletedAt })), hasMore: customers.data.hasMore, pushResult: pushCustomer.data.results?.[0]?.error?.code })
+
 // 7. Bad input
 const badCursor = await pull('not-a-cursor')
 const badType = await call('GET', '/api/mobile_sync/pull?entityType=sales.order', { token })

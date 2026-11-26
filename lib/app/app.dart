@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../features/notes/notes_controller.dart';
-import '../features/notes/notes_list_screen.dart';
+import '../features/comments/comments_controller.dart';
+import '../features/comments/comments_list_screen.dart';
 import '../features/sync/sync_controller.dart';
 import 'app_services.dart';
 
@@ -42,8 +42,8 @@ class _OmMobileAppState extends State<OmMobileApp> {
         Provider.value(value: services),
         ChangeNotifierProvider(create: (_) => SyncController(services)),
         ChangeNotifierProvider(
-          create: (_) => NotesController(
-            notes: services.notes,
+          create: (_) => CommentsController(
+            comments: services.comments,
             customers: services.customers,
           ),
         ),
@@ -55,7 +55,7 @@ class _OmMobileAppState extends State<OmMobileApp> {
           colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2F5BEA)),
           useMaterial3: true,
         ),
-        home: const NotesListScreen(),
+        home: const CommentsListScreen(),
       ),
     );
   }

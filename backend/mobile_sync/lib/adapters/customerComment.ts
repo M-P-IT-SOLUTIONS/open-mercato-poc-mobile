@@ -6,7 +6,7 @@ type CommentRow = {
   entity_id: string
   body: string
   updated_at: Date | string
-  author_name: string | null
+  author_user_id: string | null
 }
 
 function toWire(row: CommentRow): WireRecord {
@@ -18,7 +18,8 @@ function toWire(row: CommentRow): WireRecord {
     deletedAt: null,
     customerId: row.entity_id,
     body: row.body,
-    authorName: row.author_name,
+    // OM author_user_id, assigned by the create command from the token (contract §2).
+    authorUserId: row.author_user_id,
   }
 }
 
@@ -34,9 +35,8 @@ export const customerCommentAdapter: MobileSyncAdapter = {
 
   async load(ctx: AdapterContext, serverId: string): Promise<WireRecord | null> {
     const rows = (await ctx.em.execute(
-      `select c.id, c.entity_id, c.body, c.updated_at, u.name as author_name
+      `select c.id, c.entity_id, c.body, c.updated_at, c.author_user_id
          from customer_comments c
-         left join users u on u.id = c.author_user_id
         where c.id = ? and c.tenant_id = ? and c.organization_id = ? and c.deleted_at is null`,
       [serverId, ctx.scope.tenantId, ctx.scope.organizationId],
     )) as CommentRow[]
@@ -53,10 +53,9 @@ export const customerCommentAdapter: MobileSyncAdapter = {
     }
     params.push(limit)
     const rows = (await ctx.em.execute(
-      `select c.id, c.entity_id, c.body, c.updated_at, u.name as author_name,
+      `select c.id, c.entity_id, c.body, c.updated_at, c.author_user_id,
               to_char(c.updated_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as ts
          from customer_comments c
-         left join users u on u.id = c.author_user_id
         where c.tenant_id = ? and c.organization_id = ? and c.deleted_at is null ${afterSql}
         order by c.updated_at, c.id
         limit ?`,
