@@ -212,16 +212,21 @@ class _CommentEditScreenState extends State<CommentEditScreen> {
               Icon(visual.icon, color: visual.color(scheme)),
               const SizedBox(width: 8),
               Text(visual.label),
-              const Spacer(),
-              Text(
-                comment.serverVersion == null
-                    ? 'nowa (brak na serwerze)'
-                    : 'wersja serwera: ${comment.serverVersion}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
             ],
           ),
           const SizedBox(height: 4),
+          // Own line: OM versions are ISO timestamps and do not fit next to
+          // the status. serverVersion is the last version confirmed by the
+          // server, i.e. the base of local changes; while they are pending or
+          // in conflict the server may already be newer.
+          Text(
+            comment.serverVersion == null
+                ? 'nowa (brak na serwerze)'
+                : comment.syncStatus == EntitySyncStatus.synced
+                ? 'wersja serwera: ${comment.serverVersion}'
+                : 'wersja bazowa: ${comment.serverVersion}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
           Text(
             'ID: ${comment.id}',
             style: Theme.of(context).textTheme.bodySmall,

@@ -344,5 +344,5 @@ Emulator Androida (API 36), aplikacja z `--dart-define=SYNC_BACKEND=om`, `OM_BAS
 | konflikt (telefon offline, zmiana tego samego komentarza przez zwykłe API OM) | aplikacja pokazuje obie wersje; „Zachowaj moją” zapisuje wersję telefonu w OM |
 | usunięcie w panelu OM | komentarz znika z telefonu po synchronizacji (tombstone z subscribera) |
 
-Drobne uwagi do UI klienta: długa wersja ISO nie mieści się w nagłówku ekranu edycji (overflow), a nagłówek ekranu konfliktu pokazuje wersję bazową zamiast aktualnej z serwera. Aplikacja używa stałego tokenu (`OM_API_TOKEN`), bez logowania i odświeżania z §5 kontraktu.
+Drobne uwagi do UI klienta (poprawione tego samego dnia w `lib/features/comments/comment_edit_screen.dart`): długa wersja ISO nie mieściła się w nagłówku ekranu edycji (overflow), więc stoi teraz w osobnej linii; przy zmianach czekających lub w konflikcie etykieta brzmi „wersja bazowa” zamiast „wersja serwera”, bo to wersja, na której bazował telefon (aktualna wersja serwera jest w arkuszu konfliktu). Aplikacja używa stałego tokenu (`OM_API_TOKEN`), bez logowania i odświeżania z §5 kontraktu.
 
