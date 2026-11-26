@@ -1,0 +1,47 @@
+import type { EntityManager } from '@mikro-orm/postgresql'
+import type { CommandBus, CommandRuntimeContext } from '@open-mercato/shared/lib/commands'
+
+/** Record as sent to the mobile client (see docs/sync-contract.md §2–§3). */
+export type WireRecord = {
+  id: string
+  version: string
+  updatedAt: string
+  deletedAt: string | null
+  [field: string]: unknown
+}
+
+export type SyncScope = {
+  tenantId: string
+  organizationId: string
+  userId: string
+}
+
+export type AdapterContext = {
+  /** Transaction-bound EntityManager of the push operation (holds the record lock). */
+  em: EntityManager
+  commandBus: CommandBus
+  commandCtx: CommandRuntimeContext
+  scope: SyncScope
+}
+
+/**
+ * One adapter per entityType. The sync core (idempotency, id mapping, locking,
+ * version check, error mapping) is entity-agnostic; everything that depends on
+ * the Open Mercato entity lives here. See docs/sync-contract.md §7.
+ */
+export interface MobileSyncAdapter {
+  entityType: string
+  readOnly: boolean
+  /** Current server state, or null when the record does not exist (or is deleted). */
+  load(ctx: AdapterContext, serverId: string): Promise<WireRecord | null>
+  /** Runs the OM create command, returns the server id assigned by OM. */
+  create(ctx: AdapterContext, payload: Record<string, unknown>): Promise<string>
+  update(ctx: AdapterContext, serverId: string, payload: Record<string, unknown>): Promise<void>
+  delete(ctx: AdapterContext, serverId: string): Promise<void>
+}
+
+export function toIsoVersion(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null
+  const date = value instanceof Date ? value : new Date(String(value))
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
+}
