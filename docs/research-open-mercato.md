@@ -41,7 +41,7 @@ W Open Mercato nie ma encji „note”. Notatki na osi czasu klienta to **koment
 | `appearance_icon`, `appearance_color` | text, null | wygląd w UI |
 | `organization_id`, `tenant_id` | uuid | zakres danych |
 | `created_at`, `updated_at` | timestamp | `updated_at` ustawiane przy każdej zmianie |
-| `deleted_at` | timestamp, null | **soft delete** |
+| `deleted_at` | timestamp, null | kolumna jest, ale komenda `delete` usuwa komentarz **fizycznie** (sprawdzone na żywo, §11) |
 
 - Identyfikator typu encji w OM: `customers:customer_comment` (`E.customers.customer_comment`).
 - Eventy: `customers.comment.created`, `customers.comment.updated`, `customers.comment.deleted` (`customers/events.ts`).
@@ -106,7 +106,7 @@ Alternatywa: dopisać do core'a możliwość podania `id` w `commentCreateSchema
 
 **Wniosek:** potrzebny jest endpoint **`GET /api/mobile_sync/pull`** w module mobilnym:
 - kursor = `(updated_at, id)` zakodowany jako nieprzezroczysty string, sortowanie rosnąco,
-- zwraca też rekordy z `deleted_at ≠ null` (tombstone),
+- zwraca też usunięcia (tombstone). **Korekta po teście na żywo (§11):** komenda `customers.comments.delete` robi `em.remove`, czyli usuwa wiersz, a nie ustawia `deleted_at`. Moduł mobilny musi więc sam prowadzić tabelę usunięć, zasilaną przez operacje `delete` z push i przez subscriber eventu `customers.comment.deleted` (usunięcia z panelu webowego),
 - odczyt przez mechanizmy OM z zakresem tenant/organizacja (np. `findWithDecryption`, jak w trasie komentarzy), żeby zadziałało szyfrowanie pól, jeśli jest włączone,
 - mapuje ID przez `mobile_sync_id_map` (pkt 1) i dokleja `authorName`.
 
@@ -209,7 +209,7 @@ Uwaga: spec OM „Offline Field Mode” (niżej) wprost wymaga, żeby sprawdzeni
 
 **Uzasadnienie wyboru B:** podział rdzeń/adapter i tak wynika z kodu OM. Idempotencja, mapowanie ID, kursor i tłumaczenie błędów nie zależą od encji, a komendy, walidacja i odczyt zależą. Rozdzielenie ich od początku prawie nic nie kosztuje.
 
-**Fakty z OM, na których to stoi:** optimistic lock na `updated_at` jest domyślnie włączony dla wszystkich encji CRUD (§2). Dla komentarzy potwierdziłem też osobne komendy (`customers.comments.create/update/delete`), walidator zod i soft delete przez `deletedAt` (§0, §3). Że inne encje wyglądają tak samo, to **założenie**: nie sprawdzałem ich.
+**Fakty z OM, na których to stoi:** optimistic lock na `updated_at` jest domyślnie włączony dla wszystkich encji CRUD (§2). Dla komentarzy potwierdziłem też osobne komendy (`customers.comments.create/update/delete`), walidator zod i event `customers.comment.deleted` (§0, §3). Komentarze są usuwane fizycznie, więc usunięcia w `pull` pochodzą z tabeli modułu, a nie z `deleted_at` (§11). Że inne encje wyglądają tak samo, to **założenie**: nie sprawdzałem ich.
 
 **Założenia do sprawdzenia:**
 
@@ -218,3 +218,30 @@ Uwaga: spec OM „Offline Field Mode” (niżej) wprost wymaga, żeby sprawdzeni
 - PWA: inne zachowanie ochrony cross-site logowania i CORS (przeglądarka wysyła `Origin`).
 
 Szczegóły podziału i szkic interfejsu adaptera: [`sync-contract.md`](sync-contract.md) §7.
+
+## 11. Testy na żywym OM (26.11.2026)
+
+**Środowisko:** lokalna aplikacja `create-mercato-app` (preset `crm`, `yarn setup --no-infra`), Postgres 17 (pgvector) w Podmanie, konto demo `admin@acme.com`. Skrypt: Node 24 + `fetch`, wszystkie żądania z tokenem `Bearer`.
+
+| # | Test | Wynik | Wniosek |
+|---|---|---|---|
+| 1 | `POST /api/auth/login` (form-data, `remember=true`) | `200`, pola `ok`, `token`, `refreshToken`, `redirect` | ✅ zgodne z §5 |
+| 2 | `POST /api/auth/session/refresh` | `200`, `accessToken`, `expiresIn: 28800` | ✅ zgodne z §5 |
+| 3 | `POST /api/customers/comments` | `201 { id, authorUserId }` | ✅ ID nadaje serwer (§1) |
+| 4 | Ten sam `POST` drugi raz (zgubiona odpowiedź) | `201`, **drugi rekord** z innym ID | ✅ potwierdza: standardowe API nie ma idempotencji, rejestr `opId` jest konieczny |
+| 5 | `PUT` z aktualnym `updated_at` w nagłówku lock | `200 { ok: true }` | ✅ |
+| 6 | `PUT` z nieaktualnym `updated_at` | `409 { error: "record_modified", code: "optimistic_lock_conflict", currentUpdatedAt, expectedUpdatedAt }` | ✅ zgodne z §2; ciało nie zawiera rekordu |
+| 7 | **Dwa równoczesne `PUT` z tą samą wersją bazową**, 5 prób | **5 na 5: oba `200`**, wygrywa ostatni zapis | ❌ **ryzyko potwierdzone**: lock OM nie chroni przed równoczesnymi zapisami (lost update) |
+| 8 | `PUT` bez nagłówka lock | `200` | ✅ sprawdzenie jest opcjonalne; moduł mobilny musi zawsze wysyłać wersję |
+| 9 | `POST` z pustym `body` | `400 { error: "Invalid input", details: [ zod issue, path: ["body"] ] }` | ✅ zgodne z §6 |
+| 10 | `DELETE` i odczyt z bazy | `200`; wiersza **nie ma w tabeli** | ❌ **korekta**: usunięcie fizyczne, nie soft delete (§3) |
+
+**Dodatkowo:** lista zwraca `updated_at` w formacie Postgresa (`"2026-11-26 17:07:29.609+00"`), a `409` w ISO (`"2026-11-26T17:07:29.895Z"`). Nagłówek lock przyjmuje oba. Moduł mobilny normalizuje wersję do ISO.
+
+**Konsekwencje dla modułu `mobile_sync`:**
+
+1. **Serializacja zapisów na rekordzie.** Przed wywołaniem komendy OM moduł bierze blokadę na `(tenant, entityType, id)`, np. `pg_advisory_xact_lock`, i dopiero wtedy sprawdza wersję. Bez tego dwa telefony mogą nadpisać sobie zmiany bez konfliktu.
+2. **Tabela usunięć** (`mobile_sync_tombstones`) zasilana z push `delete` i z subscribera `customers.comment.deleted`. `pull` łączy rekordy z tabeli OM z tą tabelą.
+3. **Idempotencja** zostaje jak w §4. Test 4 pokazuje, że bez niej retry tworzy duplikaty.
+
+Czego nie sprawdzałem: logowania z emulatora Androida (`10.0.2.2`), zachowania przy MFA, atomowości rejestru `opId` (wymaga kodu modułu).

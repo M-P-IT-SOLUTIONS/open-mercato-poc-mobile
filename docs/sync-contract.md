@@ -148,7 +148,7 @@ Parametry: `entityType` (wymagany), `since` (kursor z poprzedniej odpowiedzi; br
 - Kursor jest **nieprzezroczysty** i nadaje go serwer. W OM: zakodowana para `(updated_at, id)`, sortowanie rosnąco. Klient go tylko przechowuje.
 - Ten endpoint jest w module `mobile_sync`, bo standardowe `GET /api/customers/comments` nie ma filtra „zmienione od”, ukrywa usunięte rekordy i ma limit `pageSize` 100. Moduł czyta dane przez mechanizmy OM (zakres tenant/organizacja, odszyfrowanie pól), tłumaczy ID (§1) i dokleja `authorName`.
 - Zwracany jest **bieżący stan** rekordów zmienionych po kursorze, uporządkowany rosnąco po kursorze.
-- Usunięcia muszą być widoczne (`deletedAt` ≠ `null`, czyli soft delete / tombstone). Inaczej pull przyrostowy ich nie zobaczy.
+- Usunięcia muszą być widoczne (`deletedAt` ≠ `null`, tombstone). Inaczej pull przyrostowy ich nie zobaczy. OM usuwa komentarze **fizycznie** (sprawdzone 26.11), więc tombstone'y pochodzą z tabeli usunięć w module `mobile_sync`, zasilanej przez push `delete` i event `customers.comment.deleted`.
 - Wariant minimalny (pierwsza iteracja): pełna lista bez `since`, `hasMore: false`. Klient działa tak samo.
 
 ## 5. Logowanie (natywne endpointy OM)
@@ -179,7 +179,7 @@ Odpowiedzi na pytania otwarte z poprzedniej wersji (szczegóły i ścieżki w ko
 
 Do sprawdzenia na uruchomionym OM (ryzyka, nie blokują kontraktu):
 
-1. **Równoczesne aktualizacje.** OM sprawdza `updated_at` i zapisuje w dwóch krokach. Jeśli dwie zmiany w tym samym momencie przejdą obie, moduł `mobile_sync` musi serializować operacje na rekordzie.
+1. ~~**Równoczesne aktualizacje.**~~ **Sprawdzone 26.11: problem jest.** Dwa równoczesne `PUT` z tą samą wersją przeszły oba w 5 na 5 prób (research §11). Moduł `mobile_sync` serializuje zapisy na rekordzie blokadą w bazie i dopiero pod nią sprawdza wersję.
 2. **Atomowość rejestru `opId`.** Komendy komentarzy OM otwierają własny kontekst bazy. Jeśli nie da się ich objąć jedną transakcją z zapisem wyniku, moduł najpierw rezerwuje `opId`, a przerwaną operację rozpoznaje po mapowaniu ID.
 3. **Logowanie z emulatora** przez `10.0.2.2` i konto bez MFA.
 
@@ -220,7 +220,7 @@ interface MobileSyncAdapter {
 ### Domyślne zachowanie i wyjątki
 
 - **Wersja:** domyślnie `updated_at` i optimistic lock OM (§1). Encja, która go nie ma, potrzebuje w adapterze własnej kontroli wersji.
-- **Usunięcia w `pull`:** domyślnie soft delete (`deleted_at`). Encja bez soft delete potrzebuje innego źródła informacji o usunięciach, np. tabeli usuniętych ID zasilanej eventami `*.deleted` (**założenie**).
+- **Usunięcia w `pull`:** tabela usunięć w rdzeniu `mobile_sync`, zasilana przez push `delete` i eventy `*.deleted` z OM. Tak musi działać już `customers.comment`, bo OM usuwa komentarze fizycznie. Encja z prawdziwym soft delete może zamiast tego czytać `deleted_at`.
 - **Encje, których nie da się sensownie edytować wersjami** (np. stany magazynowe jako przyrosty „+5 / −2”), wymagają osobnych typów operacji. To poza zakresem PoC; kontrakt dopuszcza to, bo `op` i `payload` interpretuje adapter.
 - **Nieznany `entityType`** → `rejected` z kodem `UNKNOWN_ENTITY_TYPE` (propozycja; fake serwer go dziś nie zwraca).
 
