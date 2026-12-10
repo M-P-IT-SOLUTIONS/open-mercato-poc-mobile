@@ -6,6 +6,10 @@ import 'sync_api.dart';
 /// Returns the current access token (or `null` when not logged in).
 typedef TokenProvider = Future<String?> Function();
 
+/// Obtains a new access token after a `401` (e.g. with a refresh token), or
+/// returns `null` when the session cannot be renewed.
+typedef AccessTokenRefresher = Future<String?> Function();
+
 /// [SyncApi] talking to the Open Mercato mobile integration module over HTTP.
 ///
 /// Tenant / organization are never sent by the client — the server derives
@@ -23,6 +27,8 @@ class HttpSyncApi implements SyncApi {
     String pushPath = '/api/mobile_sync/push',
     String pullPath = '/api/mobile_sync/pull',
     Duration timeout = const Duration(seconds: 15),
+    AccessTokenRefresher? refreshAccessToken,
+    HttpClientAdapter? httpClientAdapter,
   }) {
     final dio = Dio(
       BaseOptions(
@@ -34,19 +40,44 @@ class HttpSyncApi implements SyncApi {
         responseType: ResponseType.json,
       ),
     );
+    // Tests replace the transport; the app uses Dio's default.
+    if (httpClientAdapter != null) dio.httpClientAdapter = httpClientAdapter;
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          // A retry after refresh already carries the new token.
+          if (options.extra[_retriedKey] == true) return handler.next(options);
           final token = await tokenProvider();
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }
           handler.next(options);
         },
+        // ADR-0012: on 401 try one refresh and repeat the request once; if
+        // that fails the 401 surfaces as SyncAuthException (authRequired).
+        onError: (error, handler) async {
+          final options = error.requestOptions;
+          if (refreshAccessToken == null ||
+              error.response?.statusCode != 401 ||
+              options.extra[_retriedKey] == true) {
+            return handler.next(error);
+          }
+          final token = await refreshAccessToken();
+          if (token == null || token.isEmpty) return handler.next(error);
+          options.extra[_retriedKey] = true;
+          options.headers['Authorization'] = 'Bearer $token';
+          try {
+            handler.resolve(await dio.fetch<dynamic>(options));
+          } on DioException catch (retryError) {
+            handler.next(retryError);
+          }
+        },
       ),
     );
     return HttpSyncApi(dio, pushPath: pushPath, pullPath: pullPath);
   }
+
+  static const _retriedKey = 'om_auth_retried';
 
   final Dio _dio;
   final String pushPath;

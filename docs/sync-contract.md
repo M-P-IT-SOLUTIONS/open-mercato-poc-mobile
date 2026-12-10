@@ -165,7 +165,7 @@ Parametry: `entityType` (wymagany), `since` (kursor z poprzedniej odpowiedzi; br
 
 - JWT ważny **8 h**, refresh token **30 dni** (`REMEMBER_ME_DAYS`). Refresh ma limit 15 wywołań na minutę.
 - Klient: `401` → jedna próba odświeżenia → przy porażce stan `authRequired` (ADR-0012). Refresh token przechowywany w `flutter_secure_storage` (D13).
-- Stan klienta na 26.11: w trybie `SYNC_BACKEND=om` aplikacja bierze token z `--dart-define=OM_API_TOKEN` (bez logowania i odświeżania). Na demo wystarczy, ale JWT OM wygasa po 8 h. Docelowo logowanie przez QR (§5.1).
+- Stan klienta na 26.11: w trybie `SYNC_BACKEND=om` aplikacja bierze token z `--dart-define=OM_API_TOKEN` (bez logowania i odświeżania). Na demo wystarczy, ale JWT OM wygasa po 8 h. Od 10.12 bez tego tokenu aplikacja loguje się kodem QR (§5.1) i odświeża token sama.
 - Natywna aplikacja nie wysyła `Origin`, więc przechodzi przez ochronę cross-site logowania OM.
 - Klucze API OM (`x-api-key`) nie nadają się do aplikacji, bo nie niosą tożsamości handlowca.
 
@@ -206,6 +206,8 @@ Zalecany sposób logowania aplikacji: bez wpisywania hasła na telefonie i bez a
 | `429` | za dużo prób (10 na minutę z jednego IP) | odczekać |
 
 Telefon pojawia się na liście urządzeń użytkownika w OM (moduł `devices`). Panel sam pokazuje „Połączono: <deviceName>”.
+
+**Stan klienta (10.12):** zaimplementowane w aplikacji PoC. Bez `OM_API_TOKEN` aplikacja startuje od ekranu „Połącz z Open Mercato” (skaner QR `mobile_scanner` albo wklejenie linku), zapisuje `server`, token, refresh token i stały `deviceId` instalacji w `flutter_secure_storage`, wszystkie wywołania kieruje na `server` z kodu, a przy `401` raz odświeża token i powtarza żądanie (ADR-0012). „Narzędzia demo → Rozłącz to urządzenie” usuwa sesję i dane lokalne.
 
 ## 6. Odpowiedzi backendu i punkty do sprawdzenia
 

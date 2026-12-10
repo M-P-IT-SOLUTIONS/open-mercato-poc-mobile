@@ -6,6 +6,12 @@ import '../features/comments/comments_list_screen.dart';
 import '../features/sync/sync_controller.dart';
 import 'app_services.dart';
 
+/// Shared by the app and the "Connect" screen.
+ThemeData omTheme() => ThemeData(
+  colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2F5BEA)),
+  useMaterial3: true,
+);
+
 class OmMobileApp extends StatefulWidget {
   const OmMobileApp({super.key, required this.services});
 
@@ -51,10 +57,7 @@ class _OmMobileAppState extends State<OmMobileApp> {
       child: MaterialApp(
         title: 'Open Mercato Mobile PoC',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2F5BEA)),
-          useMaterial3: true,
-        ),
+        theme: omTheme(),
         home: const CommentsListScreen(),
       ),
     );

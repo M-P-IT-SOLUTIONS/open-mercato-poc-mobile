@@ -23,10 +23,21 @@ class AppServices {
   });
 
   /// Production wiring (device).
-  static Future<AppServices> create(AppConfig config) async {
+  ///
+  /// In OM mode the server is the one from the paired session ([baseUrl],
+  /// taken from the QR code) and a `401` is retried once with a token from
+  /// [refreshAccessToken].
+  static Future<AppServices> create(
+    AppConfig config, {
+    CredentialsStore? credentialsStore,
+    String? baseUrl,
+    AccessTokenRefresher? refreshAccessToken,
+  }) async {
     final connectivity = PlatformConnectivityMonitor();
     await connectivity.start();
-    final credentials = SecureCredentialsStore(initialToken: config.omApiToken);
+    final credentials =
+        credentialsStore ??
+        SecureCredentialsStore(initialToken: config.omApiToken);
 
     FakeSyncApi? fakeApi;
     FakeBackendPersistence? persistence;
@@ -42,10 +53,11 @@ class AppServices {
       baseApi = fakeApi;
     } else {
       baseApi = HttpSyncApi.create(
-        baseUrl: config.omBaseUrl,
+        baseUrl: baseUrl ?? config.omBaseUrl,
         tokenProvider: credentials.readToken,
         pushPath: config.pushPath,
         pullPath: config.pullPath,
+        refreshAccessToken: refreshAccessToken,
       );
     }
 
@@ -117,6 +129,10 @@ class AppServices {
   final FakeBackendPersistence? fakePersistence;
 
   FakeOpenMercatoServer? get fakeServer => fakeApi?.server;
+
+  /// Set by the app root in OM mode: forgets the session and local data and
+  /// returns to the "Connect" screen ("Disconnect this device").
+  Future<void> Function()? disconnect;
 
   void start() => scheduler.start();
 

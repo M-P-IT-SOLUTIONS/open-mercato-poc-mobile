@@ -124,6 +124,31 @@ class _DebugScreenState extends State<DebugScreen> {
     if (mounted) showSnack(context, 'Dane demo przywrócone');
   }
 
+  /// Logout: forgets the session and local data, back to the QR "Connect" screen.
+  Future<void> _confirmDisconnect(AppServices services) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Rozłączyć to urządzenie?'),
+        content: const Text(
+          'Aplikacja zapomni sesję i usunie dane z telefonu. Niewysłane zmiany '
+          'przepadną. Żeby znów się połączyć, zeskanujesz nowy kod QR.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Anuluj'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Rozłącz'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) await services.disconnect?.call();
+  }
+
   @override
   Widget build(BuildContext context) {
     final services = context.read<AppServices>();
@@ -163,6 +188,15 @@ class _DebugScreenState extends State<DebugScreen> {
               },
               child: const Text('Zapisz token'),
             ),
+            if (services.disconnect != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('disconnectButton'),
+                onPressed: () => _confirmDisconnect(services),
+                icon: const Icon(Icons.logout),
+                label: const Text('Rozłącz to urządzenie'),
+              ),
+            ],
           ],
           if (fake != null && server != null) ...[
             const Divider(height: 32),
