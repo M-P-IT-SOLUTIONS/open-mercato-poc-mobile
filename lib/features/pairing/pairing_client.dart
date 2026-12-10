@@ -33,13 +33,29 @@ class PairingClient {
 
   final Dio _dio;
 
-  /// Redeems the one-time code and returns the session for the user who showed it.
-  Future<OmSession> pair(PairingLink link, {required String deviceId}) async {
+  /// Redeems the code from a scanned QR code and returns the session for the
+  /// user who showed it.
+  Future<OmSession> pair(PairingLink link, {required String deviceId}) =>
+      _redeem(link.serverUrl, {'code': link.code}, deviceId);
+
+  /// Redeems the 6-digit code shown under the QR code. The server address is
+  /// not in those digits, so it is given separately.
+  Future<OmSession> pairWithShortCode(
+    String serverUrl,
+    String shortCode, {
+    required String deviceId,
+  }) => _redeem(serverUrl, {'shortCode': shortCode}, deviceId);
+
+  Future<OmSession> _redeem(
+    String serverUrl,
+    Map<String, String> code,
+    String deviceId,
+  ) async {
     try {
       final response = await _dio.post<Map<String, dynamic>>(
-        '${link.serverUrl}/api/mobile_auth/pair',
+        '$serverUrl/api/mobile_auth/pair',
         data: {
-          'code': link.code,
+          ...code,
           'deviceId': deviceId,
           'platform': _platform(),
           'deviceName': _deviceName(),
@@ -54,7 +70,7 @@ class PairingClient {
         throw PairingException('Serwer nie zwrócił sesji.');
       }
       return OmSession(
-        serverUrl: link.serverUrl,
+        serverUrl: serverUrl,
         accessToken: token,
         refreshToken: refresh,
       );
@@ -98,10 +114,17 @@ class PairingClient {
         code: code,
       ),
       (429, _) => PairingException(
-        'Za dużo prób. Odczekaj chwilę i spróbuj ponownie.',
+        'Za dużo prób. Odczekaj minutę albo zeskanuj kod QR.',
         code: code,
       ),
-      _ => PairingException('Logowanie nie powiodło się ($status).', code: code),
+      (404, _) => PairingException(
+        'Pod tym adresem nie ma logowania aplikacji Open Mercato. Sprawdź adres serwera.',
+        code: code,
+      ),
+      _ => PairingException(
+        'Logowanie nie powiodło się ($status).',
+        code: code,
+      ),
     };
   }
 

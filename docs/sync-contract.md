@@ -189,6 +189,8 @@ Zalecany sposób logowania aplikacji: bez wpisywania hasła na telefonie i bez a
    ```
 
    `deviceId` i `platform` (`ios` / `android` / `web`) są wymagane, reszta opcjonalna.
+
+   **Kod 6-cyfrowy (od 10.12):** panel pokazuje pod QR także kod `123 456` (to samo logowanie, ten sam czas życia, jednorazowy). Gdy nie da się zeskanować, użytkownik wpisuje go w aplikacji, a ta wysyła `"shortCode": "123456"` zamiast `"code"` (dokładnie jedno z nich). Cyfry nie zawierają adresu serwera, więc aplikacja bierze go z konfiguracji (domyślny, można zmienić w „Zmień”). Serwer trzyma tylko HMAC kodu, kody aktywne w tej samej chwili są unikalne, a błędne kody 6-cyfrowe mają dodatkowo **globalny** limit na cały serwer (domyślnie 30 na minutę, `MOBILE_AUTH_SHORT_CODE_FAILURES_PER_MINUTE`), bo milion kombinacji da się zgadywać z wielu adresów IP.
 4. Odpowiedź `200`:
 
    ```json
@@ -204,10 +206,11 @@ Zalecany sposób logowania aplikacji: bez wpisywania hasła na telefonie i bez a
 | `400 VALIDATION_ERROR` | brak `deviceId` / `platform` albo zły format | błąd aplikacji |
 | `403 ACCOUNT_UNAVAILABLE` | konto albo tenant nieaktywne | komunikat dla użytkownika |
 | `429` | za dużo prób (10 na minutę z jednego IP) | odczekać |
+| `429 TOO_MANY_ATTEMPTS` | za dużo błędnych kodów 6-cyfrowych na całym serwerze | odczekać minutę albo zeskanować QR |
 
 Telefon pojawia się na liście urządzeń użytkownika w OM (moduł `devices`). Panel sam pokazuje „Połączono: <deviceName>”.
 
-**Stan klienta (10.12):** zaimplementowane w aplikacji PoC. Bez `OM_API_TOKEN` aplikacja startuje od ekranu „Połącz z Open Mercato” (skaner QR `mobile_scanner` albo wklejenie linku), zapisuje `server`, token, refresh token i stały `deviceId` instalacji w `flutter_secure_storage`, wszystkie wywołania kieruje na `server` z kodu, a przy `401` raz odświeża token i powtarza żądanie (ADR-0012). „Narzędzia demo → Rozłącz to urządzenie” usuwa sesję i dane lokalne.
+**Stan klienta (10.12):** zaimplementowane w aplikacji PoC. Bez `OM_API_TOKEN` aplikacja startuje od ekranu „Połącz z Open Mercato” (skaner QR `mobile_scanner` albo wpisanie kodu 6-cyfrowego), zapisuje `server`, token, refresh token i stały `deviceId` instalacji w `flutter_secure_storage`, wszystkie wywołania kieruje na `server` z kodu, a przy `401` raz odświeża token i powtarza żądanie (ADR-0012). „Narzędzia demo → Rozłącz to urządzenie” usuwa sesję i dane lokalne.
 
 ## 6. Odpowiedzi backendu i punkty do sprawdzenia
 

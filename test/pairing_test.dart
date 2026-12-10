@@ -14,7 +14,26 @@ class _FakePairingClient extends PairingClient {
 
   final PairingException? error;
   PairingLink? lastLink;
+  String? lastServer;
+  String? lastShortCode;
   String? lastDeviceId;
+
+  @override
+  Future<OmSession> pairWithShortCode(
+    String serverUrl,
+    String shortCode, {
+    required String deviceId,
+  }) async {
+    lastServer = serverUrl;
+    lastShortCode = shortCode;
+    lastDeviceId = deviceId;
+    if (error != null) throw error!;
+    return OmSession(
+      serverUrl: serverUrl,
+      accessToken: 'jwt',
+      refreshToken: 'refresh',
+    );
+  }
 
   @override
   Future<OmSession> pair(PairingLink link, {required String deviceId}) async {
@@ -41,6 +60,7 @@ Future<void> _pump(
       credentials: credentials,
       client: client,
       onConnected: onConnected,
+      defaultServerUrl: 'http://10.0.2.2:3000',
       openScanner: openScanner,
     ),
   ),
@@ -78,7 +98,9 @@ void main() {
   });
 
   group('ConnectScreen', () {
-    testWidgets('pasted link logs in and stores the session', (tester) async {
+    testWidgets('typed 6-digit code logs in and stores the session', (
+      tester,
+    ) async {
       final credentials = InMemoryCredentialsStore();
       final client = _FakePairingClient();
       OmSession? connected;
@@ -89,25 +111,29 @@ void main() {
         onConnected: (s) => connected = s,
       );
 
-      await tester.enterText(find.byKey(const Key('pairingLinkField')), _link);
-      await tester.tap(find.byKey(const Key('connectWithLinkButton')));
+      await tester.enterText(find.byKey(const Key('shortCodeField')), '482915');
+      await tester.tap(find.byKey(const Key('connectWithCodeButton')));
       await tester.pumpAndSettle();
 
       expect(connected?.serverUrl, 'http://10.0.2.2:3000');
-      expect(client.lastLink?.code, _code);
+      expect(client.lastShortCode, '482915');
+      expect(client.lastServer, 'http://10.0.2.2:3000');
       expect(client.lastDeviceId, await credentials.deviceId());
       expect(await credentials.readToken(), 'jwt');
       expect(await credentials.readRefreshToken(), 'refresh');
       expect(await credentials.readServerUrl(), 'http://10.0.2.2:3000');
     });
 
-    testWidgets('scanned link goes through the same flow', (tester) async {
+    testWidgets('scanned QR code logs in with the server from the code', (
+      tester,
+    ) async {
       final credentials = InMemoryCredentialsStore();
+      final client = _FakePairingClient();
       OmSession? connected;
       await _pump(
         tester,
         credentials: credentials,
-        client: _FakePairingClient(),
+        client: client,
         onConnected: (s) => connected = s,
         openScanner: (_) async => _link,
       );
@@ -116,9 +142,49 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(connected, isNotNull);
+      expect(client.lastLink?.code, _code);
+      expect(await credentials.readServerUrl(), 'http://10.0.2.2:3000');
     });
 
-    testWidgets('a non-pairing link shows an error and calls nothing', (
+    testWidgets('a changed server address is used for the typed code', (
+      tester,
+    ) async {
+      final client = _FakePairingClient();
+      await _pump(
+        tester,
+        credentials: InMemoryCredentialsStore(),
+        client: client,
+        onConnected: (_) {},
+      );
+
+      await tester.tap(find.byKey(const Key('changeServerButton')));
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const Key('serverUrlField')),
+        'crm.firma.pl/',
+      );
+      await tester.enterText(find.byKey(const Key('shortCodeField')), '000123');
+      await tester.tap(find.byKey(const Key('connectWithCodeButton')));
+      await tester.pumpAndSettle();
+
+      expect(client.lastServer, 'https://crm.firma.pl');
+      expect(client.lastShortCode, '000123');
+    });
+
+    test('server address normalisation', () {
+      expect(
+        ConnectScreen.normalizeServerUrl(' http://10.0.2.2:3000/ '),
+        'http://10.0.2.2:3000',
+      );
+      expect(
+        ConnectScreen.normalizeServerUrl('crm.firma.pl'),
+        'https://crm.firma.pl',
+      );
+      expect(ConnectScreen.normalizeServerUrl(''), isNull);
+      expect(ConnectScreen.normalizeServerUrl('ftp://a.pl'), isNull);
+    });
+
+    testWidgets('an incomplete code shows an error and calls nothing', (
       tester,
     ) async {
       final client = _FakePairingClient();
@@ -130,15 +196,12 @@ void main() {
         onConnected: (_) => connected = true,
       );
 
-      await tester.enterText(
-        find.byKey(const Key('pairingLinkField')),
-        'https://example.com',
-      );
-      await tester.tap(find.byKey(const Key('connectWithLinkButton')));
+      await tester.enterText(find.byKey(const Key('shortCodeField')), '4829');
+      await tester.tap(find.byKey(const Key('connectWithCodeButton')));
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('pairingError')), findsOneWidget);
-      expect(client.lastLink, isNull);
+      expect(client.lastShortCode, isNull);
       expect(connected, isFalse);
     });
 
@@ -155,8 +218,8 @@ void main() {
         onConnected: (_) {},
       );
 
-      await tester.enterText(find.byKey(const Key('pairingLinkField')), _link);
-      await tester.tap(find.byKey(const Key('connectWithLinkButton')));
+      await tester.enterText(find.byKey(const Key('shortCodeField')), '482915');
+      await tester.tap(find.byKey(const Key('connectWithCodeButton')));
       await tester.pumpAndSettle();
 
       expect(find.text('Kod jest nieważny albo wygasł.'), findsOneWidget);

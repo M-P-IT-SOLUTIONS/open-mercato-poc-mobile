@@ -44,9 +44,9 @@ fvm flutter run \
 # opcjonalnie: --dart-define=OM_PUSH_PATH=... --dart-define=OM_PULL_PATH=...
 ```
 
-**Logowanie kodem QR** (kontrakt §5.1): bez `OM_API_TOKEN` aplikacja startuje od ekranu „Połącz z Open Mercato”. W panelu OM: „Aplikacja mobilna → Logowanie w aplikacji mobilnej → Pokaż kod QR”, potem w aplikacji „Skanuj kod QR”. Adres serwera aplikacja bierze z kodu, a sesję (token + refresh token) trzyma w `flutter_secure_storage`; przy `401` sama odświeża token. „Narzędzia demo → Rozłącz to urządzenie” wraca do ekranu „Połącz”.
+**Logowanie kodem QR** (kontrakt §5.1): bez `OM_API_TOKEN` aplikacja startuje od ekranu „Połącz z Open Mercato”. W panelu OM: „Aplikacja mobilna → Logowanie w aplikacji mobilnej → Pokaż kod QR”, potem w aplikacji „Skanuj kod QR” albo wpisz 6 cyfr spod kodu (adres serwera dla cyfr: `OM_BASE_URL`, domyślnie `http://10.0.2.2:3000`, w aplikacji „Zmień”). Adres serwera aplikacja bierze z kodu, a sesję (token + refresh token) trzyma w `flutter_secure_storage`; przy `401` sama odświeża token. „Narzędzia demo → Rozłącz to urządzenie” wraca do ekranu „Połącz”.
 
-Na emulatorze kamera pokazuje wirtualny pokój. Żeby zeskanować kod: uruchom emulator z plakatem (`emulator -avd <avd> -camera-back virtualscene -virtualscene-poster wall=<plik.png>`) i w oknie emulatora rozejrzyj się (Alt + mysz / WASD), albo użyj pola „Albo wklej link z kodu” (link `openmercato-mobile://pair?…` z kodu QR). Backend: [`backend/README.md`](backend/README.md).
+Na emulatorze kamera pokazuje wirtualny pokój. Żeby zeskanować kod: uruchom emulator z plakatem (`emulator -avd <avd> -camera-back virtualscene -virtualscene-poster wall=<plik.png>`) i w oknie emulatora rozejrzyj się (Alt + mysz / WASD). Prościej: wpisz 6 cyfr. Backend: [`backend/README.md`](backend/README.md).
 
 Build debug na Androidzie dopuszcza HTTP (cleartext) tylko do `10.0.2.2`, `localhost` i `127.0.0.1` (`android/app/src/debug/res/xml/network_security_config.xml`).
 

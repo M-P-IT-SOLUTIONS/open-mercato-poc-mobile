@@ -84,8 +84,8 @@ class _CameraError extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: Text(
           denied
-              ? 'Brak dostępu do aparatu. Zezwól aplikacji na użycie aparatu albo wróć i wklej link z kodu.'
-              : 'Nie udało się uruchomić aparatu. Wróć i wklej link z kodu.',
+              ? 'Brak dostępu do aparatu. Zezwól aplikacji na użycie aparatu albo wróć i wpisz 6 cyfr spod kodu.'
+              : 'Nie udało się uruchomić aparatu. Wróć i wpisz 6 cyfr spod kodu.',
           textAlign: TextAlign.center,
         ),
       ),

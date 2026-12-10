@@ -95,6 +95,7 @@ class _AppRootState extends State<AppRoot> {
               credentials: _credentials,
               client: _pairing,
               onConnected: (_) => _startServices(),
+              defaultServerUrl: widget.config.omBaseUrl,
             )
           : const Scaffold(body: Center(child: CircularProgressIndicator())),
     );
