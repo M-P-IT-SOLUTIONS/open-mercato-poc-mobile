@@ -248,7 +248,7 @@ Czego nie sprawdzałem: logowania z emulatora Androida (`10.0.2.2`), zachowania 
 
 ## 12. Moduł `mobile_sync`: pierwsza wersja push (26.11.2026)
 
-**Gdzie:** lokalna aplikacja OM, `src/modules/mobile_sync/` (moduł `@app`, wpis w `src/modules.ts`). Kod nie jest jeszcze w żadnym repo.
+**Gdzie:** lokalna aplikacja OM, `src/modules/mobile_sync/` (moduł `@app`, wpis w `src/modules.ts`). Od 10.12 kod jest w repo [M-P-IT-SOLUTIONS/mercato-mobile-sync](https://github.com/M-P-IT-SOLUTIONS/mercato-mobile-sync) (§16); ścieżki plików poniżej są względem `src/modules/mobile_sync/` w tym repo.
 
 | Plik | Co robi |
 |---|---|
@@ -294,7 +294,7 @@ Czego nie sprawdzałem: logowania z emulatora Androida (`10.0.2.2`), zachowania 
 | `api/pull/route.ts` | `GET /api/mobile_sync/pull?entityType=&since=&limit=`, uprawnienie `customers.activities.view` |
 | adapter `customerComment.ts` | nowa metoda `pullChanges`: komentarze zmienione po kursorze, rosnąco po `(updated_at, id)` |
 
-**Test na żywo** (`backend/scripts/mobile-sync-pull-check.mjs`):
+**Test na żywo** (`test/live/mobile-sync-pull-check.mjs` w repo modułu):
 
 | # | Scenariusz | Wynik |
 |---|---|---|
@@ -345,4 +345,24 @@ Emulator Androida (API 36), aplikacja z `--dart-define=SYNC_BACKEND=om`, `OM_BAS
 | usunięcie w panelu OM | komentarz znika z telefonu po synchronizacji (tombstone z subscribera) |
 
 Drobne uwagi do UI klienta (poprawione tego samego dnia w `lib/features/comments/comment_edit_screen.dart`): długa wersja ISO nie mieściła się w nagłówku ekranu edycji (overflow), więc stoi teraz w osobnej linii; przy zmianach czekających lub w konflikcie etykieta brzmi „wersja bazowa” zamiast „wersja serwera”, bo to wersja, na której bazował telefon (aktualna wersja serwera jest w arkuszu konfliktu). Aplikacja używa stałego tokenu (`OM_API_TOKEN`), bez logowania i odświeżania z §5 kontraktu.
+
+## 16. Moduły w osobnych repozytoriach i logowanie przez QR (10.12.2026)
+
+**Decyzja:** backend to dwa moduły OM, każdy we własnym prywatnym repozytorium organizacji, w układzie [`create-mercato-module`](https://github.com/open-mercato/create-mercato-module) (`package.json` z `mercatoModule`, kod w `src/modules/<id>`). Na razie używane lokalnie, bez publikacji (`"private": true`); później `npx create-mercato-module publish <id>` i wpis w katalogu `modules.openmercato.com`. Kod usunięty z `backend/` tego repo, żeby nie było kopii.
+
+| Repozytorium | Moduł | Zmiany względem §12–§14 |
+|---|---|---|
+| [mercato-mobile-sync](https://github.com/M-P-IT-SOLUTIONS/mercato-mobile-sync) | `mobile_sync` | własne uprawnienie `mobile_sync.sync` (admin, employee) zamiast pożyczonych z modułu klientów; uprawnienia per adapter (`features.read/write`) sprawdzane przez RBAC OM; publiczna rejestracja adapterów |
+| [mercato-mobile-auth](https://github.com/M-P-IT-SOLUTIONS/mercato-mobile-auth) | `mobile_auth` | nowy: logowanie aplikacji przez kod QR z panelu OM (kontrakt §5.1) |
+
+**Logowanie przez QR, jak działa:** strona w panelu OM tworzy jednorazowy kod (256 bitów, 120 s, w bazie tylko SHA-256, nowy kod anuluje poprzedni) i pokazuje go jako QR z adresem serwera. Aplikacja wysyła kod na `POST /api/mobile_auth/pair`; kod jest zajmowany atomowo, sesja powstaje przez `authService.createSession` OM (ten sam mechanizm co `auth/autologin`), telefon trafia do modułu `devices`, logowanie idzie do audytu (`auth.login.success`). Trasa publiczna ma limit 10 prób na minutę i jeden komunikat dla każdego nieważnego kodu.
+
+**Testy na żywo (lokalne OM 0.10.1):** 10 scenariuszy API (tworzenie, status, logowanie telefonu, wywołanie API i refresh tokenem telefonu, ponowne użycie odrzucone, starszy kod anulowany, zły kod, zła treść, brak tworzenia bez logowania) + wygasły kod odrzucony + `429` po 10 próbach; strona w panelu sprawdzona w przeglądarce (QR, odliczanie, „Połączono: Pixel 8”) na desktopie i szerokości telefonu. `mobile_sync` po zmianie uprawnień: skrypty push/pull bez zmian w wynikach.
+
+**Ustalenia z OM przy okazji:**
+
+- `create-mercato-module link` łączy repo modułu z aplikacją przez dowiązanie; ręcznie można też skopiować `src/modules/<id>`.
+- W presecie `crm` (0.10.1) włączenie modułu `devices` wymaga też `translations`: bez niego indeksator OM przy rejestracji urządzenia szuka tabeli `entity_translations` i panel pokazuje ostrzeżenie o schemacie bazy.
+
+**Otwarte:** potwierdzenie w panelu po zeskanowaniu (ochrona przed sfotografowanym kodem); zachowanie przy MFA z modułu enterprise (**założenie**: panel jest już zalogowany z MFA); część Fluttera (skaner QR, ekran „Połącz”) po stronie Dygonia; nazwy paczek npm (`@mpitsol/…` to propozycja) i licencja do decyzji firmy.
 

@@ -110,7 +110,7 @@ Kody `error.code` i ich źródło w OM:
 | `error.code` | `status` | Skąd w OM |
 |---|---|---|
 | `VALIDATION_ERROR` | `rejected` | `400 { error, details: [zod issues] }`; `details.field` = pierwszy element `path` |
-| `FORBIDDEN` | `rejected` | `403` dla konkretnego rekordu |
+| `FORBIDDEN` | `rejected` | `403` dla konkretnego rekordu albo brak uprawnienia do zapisu danego typu (§7) |
 | `READ_ONLY_ENTITY` | `rejected` | push dla typu tylko do odczytu (`customers.customer`) |
 | `IDEMPOTENCY_KEY_MISMATCH` | `rejected` | ten sam `opId` z inną treścią (wzorzec z modułu `cart` OM) |
 | `VERSION_CONFLICT` | `conflict` | `409 { code: "optimistic_lock_conflict" }`; OM nie zwraca rekordu, więc `serverRecord` doczytuje moduł `mobile_sync` |
@@ -165,9 +165,47 @@ Parametry: `entityType` (wymagany), `since` (kursor z poprzedniej odpowiedzi; br
 
 - JWT ważny **8 h**, refresh token **30 dni** (`REMEMBER_ME_DAYS`). Refresh ma limit 15 wywołań na minutę.
 - Klient: `401` → jedna próba odświeżenia → przy porażce stan `authRequired` (ADR-0012). Refresh token przechowywany w `flutter_secure_storage` (D13).
-- Stan klienta na 26.11: w trybie `SYNC_BACKEND=om` aplikacja bierze token z `--dart-define=OM_API_TOKEN` (bez logowania i odświeżania). Na demo wystarczy, ale JWT OM wygasa po 8 h.
+- Stan klienta na 26.11: w trybie `SYNC_BACKEND=om` aplikacja bierze token z `--dart-define=OM_API_TOKEN` (bez logowania i odświeżania). Na demo wystarczy, ale JWT OM wygasa po 8 h. Docelowo logowanie przez QR (§5.1).
 - Natywna aplikacja nie wysyła `Origin`, więc przechodzi przez ochronę cross-site logowania OM.
 - Klucze API OM (`x-api-key`) nie nadają się do aplikacji, bo nie niosą tożsamości handlowca.
+
+### 5.1 Logowanie przez kod QR (moduł `mobile_auth`)
+
+Zalecany sposób logowania aplikacji: bez wpisywania hasła na telefonie i bez adresu serwera wbudowanego w aplikację. Zastępuje stały token z `OM_API_TOKEN`. Moduł: [M-P-IT-SOLUTIONS/mercato-mobile-auth](https://github.com/M-P-IT-SOLUTIONS/mercato-mobile-auth).
+
+1. Użytkownik zalogowany w panelu OM otwiera **Aplikacja mobilna → Logowanie w aplikacji mobilnej** i klika „Pokaż kod QR”.
+2. Aplikacja skanuje kod. Zawartość QR:
+
+   ```
+   openmercato-mobile://pair?server=<adres serwera>&code=<kod>
+   ```
+
+   `server` to adres bazowy OM dla wszystkich dalszych wywołań (na emulatorze `http://10.0.2.2:3000`), `code` to jednorazowy kod (43 znaki, base64url). Kod jest ważny **120 s** i działa **raz**; nowy kod w panelu unieważnia poprzedni.
+3. Aplikacja wywołuje `POST {server}/api/mobile_auth/pair`, JSON:
+
+   ```json
+   { "code": "…", "deviceId": "<stały UUID instalacji>", "platform": "android",
+     "deviceName": "Pixel 8", "clientAppVersion": "0.1.0", "osVersion": "16" }
+   ```
+
+   `deviceId` i `platform` (`ios` / `android` / `web`) są wymagane, reszta opcjonalna.
+4. Odpowiedź `200`:
+
+   ```json
+   { "ok": true, "token": "<JWT>", "refreshToken": "<…>", "expiresIn": 28800,
+     "tenantId": "…", "organizationId": "…", "userId": "…" }
+   ```
+
+   Od tej chwili jak po zwykłym logowaniu: `Authorization: Bearer <JWT>`, odświeżanie przez `POST /api/auth/session/refresh` (tabela wyżej). Aplikacja zapisuje `server`, `token` i `refreshToken` w `flutter_secure_storage`.
+
+| Błąd `pair` | Znaczenie | Reakcja klienta |
+|---|---|---|
+| `400 INVALID_PAIRING_CODE` | kod nieznany, użyty, zastąpiony albo wygasły (jedna odpowiedź dla wszystkich) | „Kod nieważny, wygeneruj nowy w panelu” |
+| `400 VALIDATION_ERROR` | brak `deviceId` / `platform` albo zły format | błąd aplikacji |
+| `403 ACCOUNT_UNAVAILABLE` | konto albo tenant nieaktywne | komunikat dla użytkownika |
+| `429` | za dużo prób (10 na minutę z jednego IP) | odczekać |
+
+Telefon pojawia się na liście urządzeń użytkownika w OM (moduł `devices`). Panel sam pokazuje „Połączono: <deviceName>”.
 
 ## 6. Odpowiedzi backendu i punkty do sprawdzenia
 
@@ -209,12 +247,13 @@ Do sprawdzenia na uruchomionym OM (ryzyka, nie blokują kontraktu):
 
 Rdzeń wybiera adapter po `entityType` z rejestru. Dodanie encji z innego modułu OM (np. zlecenia serwisowego) to nowy adapter i wpis w rejestrze; rdzeń i kontrakt zostają bez zmian.
 
-Interfejs adaptera w implementacji (`backend/mobile_sync/lib/types.ts`). Kontrolę wersji, blokadę, mapowanie ID i kursor robi rdzeń, więc adapter jest prosty:
+Interfejs adaptera w implementacji (`src/modules/mobile_sync/lib/types.ts` w [mercato-mobile-sync](https://github.com/M-P-IT-SOLUTIONS/mercato-mobile-sync)). Kontrolę wersji, blokadę, mapowanie ID i kursor robi rdzeń, więc adapter jest prosty:
 
 ```ts
 interface MobileSyncAdapter {
   entityType: string                 // 'customers.comment'
   readOnly: boolean                  // true → push zwraca READ_ONLY_ENTITY
+  features: { read: string[]; write: string[] }   // uprawnienia OM wymagane dla tego typu
   load(ctx, serverId): Promise<WireRecord | null>
   create(ctx, payload): Promise<string /* serverId z OM */>
   update(ctx, serverId, payload): Promise<void>
@@ -223,7 +262,7 @@ interface MobileSyncAdapter {
 }
 ```
 
-Uprawnienia per adapter (`features`) są następnym krokiem; dziś trasy mają po jednym uprawnieniu OM.
+Uprawnienia: obie trasy wymagają `mobile_sync.sync` (domyślnie admin i employee), a każdy typ dodatkowo swoich uprawnień OM (`features`): brak uprawnienia do zapisu daje dla operacji `rejected` z `FORBIDDEN`, brak uprawnienia do odczytu daje `403 FORBIDDEN` dla `pull`. Komentarze: odczyt `customers.activities.view`, zapis `customers.activities.manage`; klienci: `customers.people.view` i `customers.companies.view`.
 
 ### Domyślne zachowanie i wyjątki
 
