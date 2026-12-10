@@ -190,7 +190,7 @@ Zalecany sposób logowania aplikacji: bez wpisywania hasła na telefonie i bez a
 
    `deviceId` i `platform` (`ios` / `android` / `web`) są wymagane, reszta opcjonalna.
 
-   **Kod 6-cyfrowy (od 10.12):** panel pokazuje pod QR także kod `123 456` (to samo logowanie, ten sam czas życia, jednorazowy). Gdy nie da się zeskanować, użytkownik wpisuje go w aplikacji, a ta wysyła `"shortCode": "123456"` zamiast `"code"` (dokładnie jedno z nich). Cyfry nie zawierają adresu serwera, więc aplikacja bierze go z konfiguracji (domyślny, można zmienić w „Zmień”). Serwer trzyma tylko HMAC kodu, kody aktywne w tej samej chwili są unikalne, a błędne kody 6-cyfrowe mają dodatkowo **globalny** limit na cały serwer (domyślnie 30 na minutę, `MOBILE_AUTH_SHORT_CODE_FAILURES_PER_MINUTE`), bo milion kombinacji da się zgadywać z wielu adresów IP.
+   **Kod 6-cyfrowy (od 10.12):** panel pokazuje pod QR także kod `123 456` (to samo logowanie, ten sam czas życia, jednorazowy). Gdy nie da się zeskanować, użytkownik wpisuje go w aplikacji, a ta wysyła `"shortCode": "123456"` zamiast `"code"` (dokładnie jedno z nich). Cyfry nie zawierają adresu serwera, więc aplikacja bierze go z konfiguracji (`OM_BASE_URL` z pliku `.env` przy budowaniu, `--dart-define-from-file=.env`; użytkownik go nie zmienia). Serwer trzyma tylko HMAC kodu, kody aktywne w tej samej chwili są unikalne, a błędne kody 6-cyfrowe mają dodatkowo **globalny** limit na cały serwer (domyślnie 30 na minutę, `MOBILE_AUTH_SHORT_CODE_FAILURES_PER_MINUTE`), bo milion kombinacji da się zgadywać z wielu adresów IP.
 4. Odpowiedź `200`:
 
    ```json

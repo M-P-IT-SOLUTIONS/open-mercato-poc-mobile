@@ -60,7 +60,7 @@ Future<void> _pump(
       credentials: credentials,
       client: client,
       onConnected: onConnected,
-      defaultServerUrl: 'http://10.0.2.2:3000',
+      serverUrl: 'http://10.0.2.2:3000',
       openScanner: openScanner,
     ),
   ),
@@ -146,42 +146,18 @@ void main() {
       expect(await credentials.readServerUrl(), 'http://10.0.2.2:3000');
     });
 
-    testWidgets('a changed server address is used for the typed code', (
+    testWidgets('the server comes from the build, not from the user', (
       tester,
     ) async {
-      final client = _FakePairingClient();
       await _pump(
         tester,
         credentials: InMemoryCredentialsStore(),
-        client: client,
+        client: _FakePairingClient(),
         onConnected: (_) {},
       );
 
-      await tester.tap(find.byKey(const Key('changeServerButton')));
-      await tester.pump();
-      await tester.enterText(
-        find.byKey(const Key('serverUrlField')),
-        'crm.firma.pl/',
-      );
-      await tester.enterText(find.byKey(const Key('shortCodeField')), '000123');
-      await tester.tap(find.byKey(const Key('connectWithCodeButton')));
-      await tester.pumpAndSettle();
-
-      expect(client.lastServer, 'https://crm.firma.pl');
-      expect(client.lastShortCode, '000123');
-    });
-
-    test('server address normalisation', () {
-      expect(
-        ConnectScreen.normalizeServerUrl(' http://10.0.2.2:3000/ '),
-        'http://10.0.2.2:3000',
-      );
-      expect(
-        ConnectScreen.normalizeServerUrl('crm.firma.pl'),
-        'https://crm.firma.pl',
-      );
-      expect(ConnectScreen.normalizeServerUrl(''), isNull);
-      expect(ConnectScreen.normalizeServerUrl('ftp://a.pl'), isNull);
+      expect(find.text('Serwer: http://10.0.2.2:3000'), findsOneWidget);
+      expect(find.byType(TextField), findsOneWidget);
     });
 
     testWidgets('an incomplete code shows an error and calls nothing', (

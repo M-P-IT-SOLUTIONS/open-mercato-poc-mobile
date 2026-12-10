@@ -14,7 +14,7 @@ class ConnectScreen extends StatefulWidget {
     required this.credentials,
     required this.client,
     required this.onConnected,
-    required this.defaultServerUrl,
+    required this.serverUrl,
     this.openScanner,
   });
 
@@ -24,25 +24,12 @@ class ConnectScreen extends StatefulWidget {
   /// Called after the session was stored.
   final void Function(OmSession session) onConnected;
 
-  /// Server for the typed code (the digits do not carry it, the QR code does).
-  final String defaultServerUrl;
+  /// Server for the typed code (the digits do not carry it, the QR code
+  /// does). Fixed per build: `OM_BASE_URL` from the env file.
+  final String serverUrl;
 
   /// Opens the camera and returns the scanned text (overridable in tests).
   final Future<String?> Function(BuildContext context)? openScanner;
-
-  /// `crm.firma.pl` -> `https://crm.firma.pl`; null when it is not an address.
-  static String? normalizeServerUrl(String input) {
-    var text = input.trim();
-    if (text.isEmpty) return null;
-    if (!text.contains('://')) text = 'https://$text';
-    final uri = Uri.tryParse(text);
-    if (uri == null ||
-        uri.host.isEmpty ||
-        (uri.scheme != 'http' && uri.scheme != 'https')) {
-      return null;
-    }
-    return text.endsWith('/') ? text.substring(0, text.length - 1) : text;
-  }
 
   @override
   State<ConnectScreen> createState() => _ConnectScreenState();
@@ -50,17 +37,12 @@ class ConnectScreen extends StatefulWidget {
 
 class _ConnectScreenState extends State<ConnectScreen> {
   final _codeController = TextEditingController();
-  late final _serverController = TextEditingController(
-    text: widget.defaultServerUrl,
-  );
   bool _busy = false;
-  bool _editServer = false;
   String? _error;
 
   @override
   void dispose() {
     _codeController.dispose();
-    _serverController.dispose();
     super.dispose();
   }
 
@@ -70,17 +52,9 @@ class _ConnectScreenState extends State<ConnectScreen> {
       setState(() => _error = 'Wpisz 6 cyfr kodu z panelu Open Mercato.');
       return;
     }
-    final server = ConnectScreen.normalizeServerUrl(_serverController.text);
-    if (server == null) {
-      setState(() {
-        _editServer = true;
-        _error = 'Podaj adres serwera, np. https://crm.firma.pl.';
-      });
-      return;
-    }
     await _run(
       () async => widget.client.pairWithShortCode(
-        server,
+        widget.serverUrl,
         code,
         deviceId: await widget.credentials.deviceId(),
       ),
@@ -181,39 +155,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
               onSubmitted: (_) => _busy ? null : _connectWithCode(),
             ),
             const SizedBox(height: 8),
-            if (_editServer)
-              TextField(
-                key: const Key('serverUrlField'),
-                controller: _serverController,
-                enabled: !_busy,
-                keyboardType: TextInputType.url,
-                autocorrect: false,
-                decoration: const InputDecoration(
-                  border: OutlineInputBorder(),
-                  labelText: 'Adres serwera Open Mercato',
-                  hintText: 'https://crm.firma.pl',
-                ),
-              )
-            else
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Serwer: ${_serverController.text}',
-                      key: const Key('serverUrlLabel'),
-                      style: theme.textTheme.bodySmall,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  TextButton(
-                    key: const Key('changeServerButton'),
-                    onPressed: _busy
-                        ? null
-                        : () => setState(() => _editServer = true),
-                    child: const Text('Zmień'),
-                  ),
-                ],
-              ),
+            Text(
+              'Serwer: ${widget.serverUrl}',
+              key: const Key('serverUrlLabel'),
+              style: theme.textTheme.bodySmall,
+              overflow: TextOverflow.ellipsis,
+            ),
             const SizedBox(height: 8),
             OutlinedButton(
               key: const Key('connectWithCodeButton'),
